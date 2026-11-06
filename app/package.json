@@ -1,0 +1,26 @@
+{
+  "name": "photoframe",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Digital photo frame server for Raspberry Pi",
+  "main": "server.js",
+  "type": "commonjs",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "start": "node server.js",
+    "test": "node --test \"../test/unit/*.test.js\" \"../test/integration/*.test.js\""
+  },
+  "dependencies": {
+    "@fastify/multipart": "^8.3.1",
+    "@fastify/static": "^7.0.4",
+    "better-sqlite3": "^12.11.1",
+    "fastify": "^4.29.1",
+    "sharp": "0.31.3"
+  },
+  "allowScripts": {
+    "sharp@0.31.3": true,
+    "better-sqlite3@12.11.1": true
+  }
+}

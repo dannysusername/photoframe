@@ -1,0 +1,543 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0a181f">
+<meta name="color-scheme" content="dark">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<title>Photo Frame</title>
+<!-- Painted before any stylesheet loads so the kiosk never flashes white. -->
+<style>html,body{background:#0a181f;margin:0}</style>
+<link rel="stylesheet" href="/css/app.css?v=__ASSETS__">
+<link id="display-theme" rel="stylesheet" href="/css/display-theme.css?v=__ASSETS__">
+<link rel="icon" href="/img/icon.svg" type="image/svg+xml">
+<link rel="icon" href="/img/favicon-32.png" sizes="32x32" type="image/png">
+<!-- Kept on the home screen rather than in the address bar. start_url in the
+     manifest is origin-relative, so the icon opens whichever address it was
+     added from - the .local name or the raw IP. Add it from the name. -->
+<link rel="manifest" href="/manifest.webmanifest?v=__ASSETS__">
+<link rel="apple-touch-icon" href="/img/apple-touch-icon.png">
+<meta name="apple-mobile-web-app-title" content="Frame">
+<meta name="application-name" content="Frame">
+</head>
+<body>
+
+<!-- ===================== SLIDESHOW (display client only) ==================== -->
+<div id="slideshow-view" class="hidden">
+  <!-- The caption lives INSIDE the layer so it crossfades with its own photo
+       rather than being swapped underneath a fade that is already running. -->
+  <div class="layer" id="layer-a"><img alt="">
+    <div class="caption cap-off" aria-hidden="true">
+      <div class="cap-date"></div><div class="cap-loc"></div>
+    </div>
+  </div>
+  <div class="layer" id="layer-b"><img alt="">
+    <div class="caption cap-off" aria-hidden="true">
+      <div class="cap-date"></div><div class="cap-loc"></div>
+    </div>
+  </div>
+
+  <div id="ss-empty" class="hidden">
+    <div class="t1">No photos yet</div>
+    <div class="t2">Add photos from your phone or any browser on the same wi&#8209;fi:</div>
+    <div class="url" id="ss-empty-url">http://192.168.86.44</div>
+    <div class="url alt hidden" id="ss-empty-url-alt"></div>
+    <div class="t2">This screen will start showing them as soon as they arrive.</div>
+  </div>
+
+  <div id="ss-counter"></div>
+  <div id="ss-offline">Reconnecting&hellip;</div>
+  <!-- The top-left stack: weather (js/weather.js), then hurricane and bin
+       notices only when they apply (js/home.js). After #ss-offline on purpose:
+       a sibling rule moves the stack down while that banner is showing. -->
+  <div id="ss-tl">
+    <div id="ss-weather" role="button" aria-label="Weather - tap for the full forecast"></div>
+    <div id="ss-notices"></div>
+  </div>
+
+  <div id="ss-overlay">
+    <button type="button" id="ov-prev"    aria-label="Previous photo">&#9664;</button>
+    <button type="button" id="ov-pause"   aria-label="Pause or resume">&#10074;&#10074;</button>
+    <button type="button" id="ov-next"    aria-label="Next photo">&#9654;</button>
+    <button type="button" id="ov-manage"  class="manage">Manage Photos</button>
+    <button type="button" id="ov-exit"    class="exit">Exit to Desktop</button>
+  </div>
+</div>
+
+<!-- ============================== ADMIN UI ================================ -->
+<div id="admin-view">
+  <header class="topbar">
+    <h1>Photo Frame</h1>
+    <span class="spacer"></span>
+    <span class="pill" id="conn-pill"><span class="dot"></span><span id="conn-text">Connected</span></span>
+    <span class="pill" id="count-pill">0 photos</span>
+  </header>
+
+  <main class="wrap">
+
+    <!-- hero: the primary action on this screen -->
+    <section class="hero">
+      <button type="button" class="btn-start" id="btn-start">
+        <span class="icon">&#9654;</span><span>Start Slideshow</span>
+      </button>
+
+      <div class="nowplaying hidden" id="nowplaying">
+        <div class="np-head"><span class="live-dot"></span><span>Slideshow is playing on the frame</span></div>
+        <div class="np-sub" id="np-sub">&nbsp;</div>
+        <div class="transport">
+          <button type="button" id="btn-prev">&#9664; Previous</button>
+          <button type="button" id="btn-pause">&#10074;&#10074; Pause</button>
+          <button type="button" id="btn-next">Next &#9654;</button>
+        </div>
+        <button type="button" class="btn-stop" id="btn-stop">Stop Slideshow &mdash; Back to Manage</button>
+      </div>
+    </section>
+
+    <nav class="tabs" role="tablist">
+      <button type="button" role="tab" data-tab="photos"   aria-selected="true">Photos</button>
+      <button type="button" role="tab" data-tab="albums"   aria-selected="false">Albums</button>
+      <button type="button" role="tab" data-tab="metadata" aria-selected="false">Metadata</button>
+      <button type="button" role="tab" data-tab="weather"  aria-selected="false">Weather</button>
+      <button type="button" role="tab" data-tab="hurricanes" aria-selected="false">Hurricanes</button>
+      <button type="button" role="tab" data-tab="garbage"  aria-selected="false">Garbage</button>
+      <button type="button" role="tab" data-tab="settings" aria-selected="false">Settings</button>
+    </nav>
+
+    <!-- ------------------------------- PHOTOS ------------------------------ -->
+    <section class="panel active" id="panel-photos">
+
+      <div class="dropzone" id="dropzone">
+        <div class="dz-title">Add photos</div>
+        <div class="dz-sub">Drag photos or a whole folder here, or tap to choose.<br>
+          JPEG, PNG, HEIC and WebP. Video files are skipped automatically.</div>
+        <div class="row" style="justify-content:center">
+          <button type="button" class="btn primary" id="btn-pick">Choose photos</button>
+          <button type="button" class="btn" id="btn-pick-folder">Choose a folder</button>
+        </div>
+        <input type="file" id="file-input" class="sr-only" multiple
+               accept="image/*,.heic,.heif,.HEIC,.HEIF">
+        <input type="file" id="folder-input" class="sr-only" multiple webkitdirectory>
+
+        <div id="upload-progress" class="hidden">
+          <div class="progress"><span id="upload-bar"></span></div>
+          <div class="dz-sub" id="upload-text" style="margin:0"></div>
+          <div class="filelist hidden" id="upload-files"></div>
+        </div>
+        <div id="upload-summary" class="summary hidden"></div>
+      </div>
+
+      <div class="gridbar">
+        <button type="button" class="filter-toggle" id="filter-toggle"
+                aria-expanded="false" aria-controls="filterpanel">
+          <span class="ico" aria-hidden="true">&#9776;</span>
+          <span>Filter &amp; sort</span>
+          <span class="badge hidden" id="filter-badge">0</span>
+          <span class="caret" aria-hidden="true">&#9662;</span>
+        </button>
+        <span class="spacer" style="flex:1"></span>
+        <span class="count" id="grid-count"></span>
+      </div>
+
+      <div class="filterpanel" id="filterpanel" hidden>
+        <div class="fgrid">
+          <label class="fgroup">
+            <span class="flabel">Album</span>
+            <select id="f-album">
+              <option value="">All albums</option>
+              <option value="none">Not in an album</option>
+            </select>
+          </label>
+
+          <label class="fgroup">
+            <span class="flabel">Year</span>
+            <select id="f-year"><option value="">Any year</option></select>
+          </label>
+
+          <label class="fgroup">
+            <span class="flabel">Month</span>
+            <select id="f-month"><option value="">Any month</option></select>
+          </label>
+
+          <label class="fgroup">
+            <span class="flabel">Location</span>
+            <select id="f-location"><option value="">Anywhere</option></select>
+          </label>
+
+          <label class="fgroup">
+            <span class="flabel">From</span>
+            <input type="date" id="f-from">
+          </label>
+
+          <label class="fgroup">
+            <span class="flabel">To</span>
+            <input type="date" id="f-to">
+          </label>
+
+          <label class="fgroup span2">
+            <span class="flabel">Filename contains</span>
+            <input type="search" id="f-q" placeholder="e.g. IMG_62" autocomplete="off"
+                   enterkeyhint="search" inputmode="search">
+          </label>
+
+          <label class="fgroup">
+            <span class="flabel">Sort by</span>
+            <select id="f-sort">
+              <option value="taken">Date taken</option>
+              <option value="uploaded">Date added</option>
+              <option value="name">Filename</option>
+            </select>
+          </label>
+
+          <label class="fgroup">
+            <span class="flabel">Order</span>
+            <select id="f-dir">
+              <option value="desc">Newest first</option>
+              <option value="asc">Oldest first</option>
+            </select>
+          </label>
+        </div>
+
+        <div class="factions">
+          <button type="button" class="btn wide" id="f-clear">Clear all filters</button>
+        </div>
+      </div>
+
+      <div class="activefilters hidden" id="active-filters"></div>
+
+      <button type="button" class="gridnew hidden" id="grid-new"></button>
+
+      <div class="photogrid" id="photogrid"></div>
+      <div class="empty hidden" id="grid-empty">
+        <div class="big">No photos here yet</div>
+        <div>Add some with the button above and they will appear in seconds.</div>
+      </div>
+      <div class="row" style="justify-content:center;margin-top:1rem">
+        <button type="button" class="btn hidden" id="btn-more">Load more</button>
+      </div>
+
+      <!-- Two rows with two jobs: changing what is selected, and doing something
+           with it. On a phone that is the difference between a bar you can read
+           at a glance and one that is three rows of similar-looking buttons. -->
+      <div class="selbar hidden" id="selbar">
+        <div class="selrow">
+          <span class="n" id="sel-count">0 selected</span>
+          <button type="button" class="btn small hidden" id="sel-all-matching">Select all</button>
+          <button type="button" class="btn small" id="sel-none">Clear</button>
+        </div>
+        <div class="selrow">
+          <button type="button" class="btn small" id="sel-json"
+                  title="Everything the frame knows about these photos">Details</button>
+          <button type="button" class="btn small primary" id="sel-assign">Add to album&hellip;</button>
+          <button type="button" class="btn small hidden" id="sel-remove">Remove from album</button>
+          <button type="button" class="btn small danger" id="sel-delete">Delete</button>
+        </div>
+      </div>
+      <p class="sub selhint">Tap a photo to select it, shift-tap another for everything
+        in between, or use the <span aria-hidden="true">&#9906;</span> corner to open it.</p>
+    </section>
+
+    <!-- ------------------------------- ALBUMS ------------------------------ -->
+    <section class="panel" id="panel-albums">
+      <div class="card">
+        <h2>Albums</h2>
+        <p class="sub">Group photos by trip or occasion, then choose which ones play.</p>
+        <div class="row">
+          <input type="text" id="new-album" placeholder="New album name (e.g. Italy)" style="flex:1;min-width:10rem">
+          <button type="button" class="btn primary" id="btn-add-album">Create</button>
+        </div>
+        <div id="album-list" style="margin-top:0.6rem"></div>
+      </div>
+
+      <div class="card">
+        <h2>What plays</h2>
+        <p class="sub">Choose an album or play everything. Your choice survives a reboot.
+          You can also narrow the Photos tab and start that selection.</p>
+        <div class="playsel" id="play-selection">Everything in the library</div>
+        <div class="row">
+          <button type="button" class="btn" id="btn-play-all">Play everything</button>
+        </div>
+        <div class="row" id="play-albums" aria-label="Albums to play" style="margin-top:0.6rem"></div>
+      </div>
+    </section>
+
+    <!-- ------------------------------ METADATA ----------------------------- -->
+    <section class="panel" id="panel-metadata">
+      <div class="card">
+        <h2>Export</h2>
+        <p class="sub">The dates and places in your library, as JSON. Hand it to an AI
+          along with where you actually went, and paste the corrected version back below.
+          Nothing here changes your photo files &mdash; corrections live in the frame only.</p>
+
+        <div class="metabar">
+          <span class="count" id="meta-count">&nbsp;</span>
+          <span class="count" id="meta-scope">&nbsp;</span>
+        </div>
+
+        <!-- Hidden until asked for. Seven hundred records is ~200KB of text, and
+             a textarea holding that costs this Pi's browser a visible freeze
+             every time the tab is opened - for a box nobody needs to read. Copy
+             and Download work from the data itself, not from this element. -->
+        <textarea id="meta-out" class="jsonbox hidden" readonly spellcheck="false"
+                  aria-label="Exported metadata as JSON"></textarea>
+
+        <div class="row">
+          <button type="button" class="btn" id="meta-view"
+                  aria-expanded="false" aria-controls="meta-out">View the JSON</button>
+          <button type="button" class="btn primary" id="meta-copy">Copy to clipboard</button>
+          <button type="button" class="btn" id="meta-download">Download as .json</button>
+          <button type="button" class="btn" id="meta-refresh">Refresh</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2>Import</h2>
+        <p class="sub">Paste the corrected JSON. You will see exactly what would change
+          before anything is applied, and you can undo it afterwards.</p>
+
+        <textarea id="meta-in" class="jsonbox" spellcheck="false"
+                  placeholder="Paste the corrected JSON here"
+                  aria-label="Corrected metadata to import"></textarea>
+
+        <div class="row">
+          <button type="button" class="btn primary" id="meta-check">See what would change</button>
+          <button type="button" class="btn" id="meta-pick">Choose a .json file</button>
+          <input type="file" id="meta-file" class="sr-only" accept=".json,application/json,text/plain">
+          <button type="button" class="btn" id="meta-empty">Clear the box</button>
+        </div>
+
+        <div id="meta-preview" class="hidden"></div>
+      </div>
+
+      <div class="card">
+        <h2>Recent imports</h2>
+        <p class="sub">Every import can be taken back, with the values it replaced put
+          exactly as they were.</p>
+        <div id="meta-history"></div>
+      </div>
+
+      <div class="card">
+        <h2>Remove every correction</h2>
+        <p class="sub">Puts every photo back to the date its camera recorded and removes
+          every place. This is itself undoable.</p>
+        <button type="button" class="btn danger wide" id="meta-clear-all">Clear all corrections</button>
+      </div>
+    </section>
+
+    <!-- ------------------------------ SETTINGS ----------------------------- -->
+    <section class="panel" id="panel-weather"><div id="wx-panel"></div></section>
+    <section class="panel" id="panel-hurricanes"><div id="hx-panel"></div></section>
+    <section class="panel" id="panel-garbage"><div id="gb-panel"></div></section>
+
+    <section class="panel" id="panel-settings">
+      <div class="card">
+        <h2>Slideshow</h2>
+        <p class="sub">How the frame behaves while photos are playing.</p>
+
+        <div class="setting">
+          <div class="label"><b>Time on screen</b><span>How long each photo is shown.</span></div>
+        </div>
+        <div class="slider-row">
+          <input type="range" id="set-dwell" min="2" max="60" step="1">
+          <output id="out-dwell"></output>
+        </div>
+
+        <div class="setting">
+          <div class="label"><b>Crossfade length</b><span>How long one photo takes to fade into the next.</span></div>
+        </div>
+        <div class="slider-row">
+          <input type="range" id="set-transition" min="0" max="5000" step="100">
+          <output id="out-transition"></output>
+        </div>
+
+        <div class="setting">
+          <div class="label"><b>Shuffle</b><span>Play in random order instead of by date.</span></div>
+          <div class="control"><label class="switch">
+            <input type="checkbox" id="set-shuffle"><span class="track"></span></label></div>
+        </div>
+
+        <div class="setting">
+          <div class="label"><b>Picture size</b>
+            <span>Fit shows the whole photo with black bars. Fill crops it to cover the screen.</span></div>
+          <div class="control">
+            <select id="set-fit">
+              <option value="fit">Fit (whole photo)</option>
+              <option value="fill">Fill (crop to screen)</option>
+            </select>
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2>Captions</h2>
+        <p class="sub">The date and place shown in the bottom-left corner of the slideshow.
+          A photo with neither shows nothing at all.</p>
+
+        <div class="setting">
+          <div class="label"><b>Show captions</b><span>Turn every caption on or off.</span></div>
+          <div class="control"><label class="switch">
+            <input type="checkbox" id="set-cap-on"><span class="track"></span></label></div>
+        </div>
+
+        <div id="cap-fields">
+          <div class="setting">
+            <div class="label"><b>Show the date</b><span>For example, &ldquo;August 12, 2026&rdquo;.</span></div>
+            <div class="control"><label class="switch">
+              <input type="checkbox" id="set-cap-date"><span class="track"></span></label></div>
+          </div>
+
+          <div class="setting">
+            <div class="label"><b>Show the place</b><span>Only photos that have a place recorded.</span></div>
+            <div class="control"><label class="switch">
+              <input type="checkbox" id="set-cap-loc"><span class="track"></span></label></div>
+          </div>
+
+          <div class="setting">
+            <div class="label"><b>Repeats, in date order</b>
+              <span>What to do when the next photo is from the same day and place.
+                Shuffled playback always shows the full caption, because
+                consecutive photos are unrelated.</span></div>
+            <div class="control">
+              <select id="set-cap-mode">
+                <option value="always">Full caption every time</option>
+                <option value="on-change">Full when it changes, small after</option>
+                <option value="only-change">Only when it changes</option>
+              </select>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2>Start-up and idle</h2>
+        <p class="sub">What the frame does on its own.</p>
+
+        <div class="setting">
+          <div class="label"><b>After power-on, show</b>
+            <span>What appears on the monitor when the frame boots.</span></div>
+          <div class="control">
+            <select id="set-boot">
+              <option value="admin">This management screen</option>
+              <option value="slideshow">The slideshow</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="setting">
+          <div class="label"><b>Return to slideshow when idle</b>
+            <span>Only after you stop a running slideshow &mdash; never straight after a reboot.</span></div>
+          <div class="control">
+            <select id="set-idle">
+              <option value="0">Never</option>
+              <option value="30000">30 seconds</option>
+              <option value="60000">1 minute</option>
+              <option value="120000">2 minutes</option>
+              <option value="300000">5 minutes</option>
+              <option value="600000">10 minutes</option>
+            </select>
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2>Reaching this frame</h2>
+        <p class="sub">Open either of these from any phone, tablet or computer on the
+          same wi&#8209;fi. Nothing here is reachable from outside the house.</p>
+        <div class="addr">
+          <div class="addr-row">
+            <button type="button" class="addr-val" id="addr-name" title="Tap to copy"></button>
+            <span class="addr-note">The name. Worth bookmarking &mdash; it keeps working if
+              the router gives the frame a different number.</span>
+          </div>
+          <div class="addr-row">
+            <button type="button" class="addr-val alt" id="addr-ip" title="Tap to copy"></button>
+            <span class="addr-note" id="addr-ip-note">The number. Always works, on every
+              device.</span>
+          </div>
+        </div>
+        <p class="sub" style="margin-top:0.7rem">
+          <b>Best of all, skip typing entirely:</b> open the frame in your phone&rsquo;s browser,
+          then use <i>Share &rarr; Add to Home Screen</i> (iPhone) or <i>&#8942; &rarr; Add to
+          Home screen</i> (Android). It becomes an icon you tap like any other app.
+        </p>
+      </div>
+
+      <div class="card">
+        <h2>Storage</h2>
+        <p class="sub" id="disk-sub">&nbsp;</p>
+        <div class="diskbar"><span id="disk-fill"></span></div>
+        <div class="row" style="justify-content:space-between">
+          <span class="count" id="disk-left"></span>
+          <span class="count" id="disk-lib"></span>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2>Performance</h2>
+        <p class="sub" id="perf-sub">&nbsp;</p>
+        <div class="diskbar"><span id="perf-fill"></span></div>
+        <div class="row" style="justify-content:space-between">
+          <span class="count" id="perf-mem"></span>
+          <span class="count"><span id="perf-temp">&mdash;</span>&nbsp;&deg;C</span>
+        </div>
+        <div class="row" style="justify-content:space-between">
+          <span class="count" id="perf-load"></span>
+          <span class="count" id="perf-up"></span>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2>The frame itself</h2>
+        <p class="sub">Controls for the monitor attached to the Raspberry&nbsp;Pi.</p>
+        <div class="row">
+          <button type="button" class="btn wide" id="btn-relaunch">Restart the display</button>
+        </div>
+        <p class="sub" style="margin-top:0.6rem">
+          Use this if the monitor is blank or stuck. It restarts the full-screen browser
+          on the Pi without touching your photos.
+        </p>
+      </div>
+    </section>
+  </main>
+
+  <footer class="footerbar">
+    <button type="button" class="btn danger" id="btn-exit-desktop">Exit to Desktop</button>
+    <button type="button" class="btn" id="btn-relaunch-2">Restart the display</button>
+  </footer>
+</div>
+
+<div id="toasts"></div>
+<div id="modal-root"></div>
+
+<script src="/js/api.js?v=__ASSETS__"></script>
+<script src="/js/slideshow.js?v=__ASSETS__"></script>
+<script src="/js/admin.js?v=__ASSETS__"></script>
+<script src="/js/weather.js?v=__ASSETS__"></script>
+<script src="/js/home.js?v=__ASSETS__"></script>
+<script src="/js/main.js?v=__ASSETS__"></script>
+
+<!-- The home security panel. It is a SEPARATE service on port 8787 with its own
+     repository, its own systemd unit and its own data directory; this loader is
+     the only thing the photo frame knows about it. Everything it shows - the
+     arm strip, the Security tab, the corner badge on the slideshow - is built
+     by that script at runtime, so there is no security markup, stylesheet or
+     server code in this project to go wrong.
+
+     Added dynamically rather than as a plain <script src>, for two reasons: the
+     port cannot be written into a same-origin URL, and `async` with a swallowed
+     onerror means a stopped, crashed or restarting security service costs this
+     page nothing at all - not a delayed render, not a console error, not a
+     missing photograph. -->
+<script>
+(function () {
+  var s = document.createElement('script');
+  s.src = location.protocol + '//' + location.hostname + ':8787/js/security.js';
+  s.async = true;
+  s.onerror = function () { /* the security panel is not running; the frame is unaffected */ };
+  document.head.appendChild(s);
+})();
+</script>
+</body>
+</html>

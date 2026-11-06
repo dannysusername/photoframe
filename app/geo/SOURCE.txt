@@ -1,0 +1,14 @@
+Bundled offline gazetteer, built by scripts/build-gazetteer.js
+
+Source:  https://download.geonames.org/export/dump/
+         cities1000.txt, admin1CodesASCII.txt, countryInfo.txt
+Licence: Creative Commons Attribution 4.0 (CC BY 4.0)
+         https://creativecommons.org/licenses/by/4.0/
+
+places.tsv.gz     name, lat, lon, country code, admin1 code, population,
+                  timezone, GeoNames feature code
+                  sorted by latitude so a lookup can binary-search a band
+admin1.tsv.gz     "CC.code" -> state / province / Land name
+countries.tsv.gz  country code -> country name
+
+Built: 170789 places, 3865 admin1 areas, 252 countries.

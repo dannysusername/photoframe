@@ -1,0 +1,28 @@
+[Unit]
+Description=Photo Frame kiosk display (Chromium on HDMI0)
+Documentation=file:///home/dannibar/photoframe/README.md
+After=lightdm.service photoframe-server.service
+Wants=photoframe-server.service
+StartLimitIntervalSec=0
+
+[Service]
+Type=simple
+User=dannibar
+Group=dannibar
+Environment=DISPLAY=:0
+Environment=XAUTHORITY=/home/dannibar/.Xauthority
+Environment=PHOTOFRAME_ROOT=/home/dannibar/photoframe
+ExecStart=/home/dannibar/photoframe/scripts/kiosk.sh
+# on-failure, NOT always. "Exit to Desktop" stops this unit, and systemd never
+# restarts a unit it stopped itself - so a deliberate exit stays exited while a
+# Chromium crash (non-zero status or a signal) is put straight back on screen.
+Restart=on-failure
+RestartSec=3
+TimeoutStopSec=10
+KillMode=control-group
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=photoframe-kiosk
+
+[Install]
+WantedBy=graphical.target

@@ -1,0 +1,132 @@
+/* Values extracted from design-reference/Wall Display.dc.html, direction 1a.
+   Shared across the display; suspended underneath native camera windows. */
+#admin-view {
+  --bg:#0a181f; --surface:rgba(255,255,255,.055);
+  --surface-2:rgba(255,255,255,.07); --surface-3:rgba(255,255,255,.12);
+  --border:rgba(255,255,255,.18); --text:#e8f2f5; --muted:#9fb4bd;
+  --accent:#b8ff2e; --accent-ink:#0c1a12; --radius:20px; --tap:60px;
+  color:var(--text);
+  background:linear-gradient(158deg,#0a181f 0%,#0e2530 48%,#091419 100%);
+}
+#admin-view .topbar {
+  background:#0c1e27; padding:20px 40px; border-color:var(--border);
+}
+#admin-view .topbar h1 {font-size:30px;letter-spacing:.02em}
+#admin-view main.wrap {max-width:none;padding:28px 40px 40px}
+#admin-view .sec-strip {
+  margin:0 0 24px; padding:20px 28px; border:1px solid var(--border);
+  border-radius:20px; background:#142b35;
+}
+#admin-view .sec-strip .sec-name {font-size:30px}
+#admin-view .sec-strip .sec-sub {font-size:22px}
+#admin-view .sec-s-armed .sec-dot {background:#b8ff2e;box-shadow:none}
+#admin-view .hero {margin-bottom:24px}
+#admin-view .btn-start {
+  min-height:80px;border:1px solid var(--border);border-radius:16px;
+  background:rgba(255,255,255,.1);box-shadow:none;color:var(--text);font-size:28px;
+}
+#admin-view .tabs {
+  background:rgba(255,255,255,.055);border-color:var(--border);border-radius:20px;
+  margin-bottom:28px;padding:8px;
+}
+#admin-view .tabs button {
+  min-height:60px;border-radius:14px;font-size:24px;color:var(--muted);
+}
+#admin-view .tabs button[aria-selected=true] {
+  background:rgba(255,255,255,.1);color:#eaf6f9;border-color:var(--border);
+}
+#admin-view .sec-card {padding:28px 30px;margin:0;min-width:0}
+#admin-view .sec-card h2 {font-size:30px;margin-bottom:12px}
+#admin-view .sec-card .sec-sub,
+#admin-view .sec-note {font-size:22px;line-height:1.45}
+#admin-view .sec-grid {gap:12px;grid-template-columns:repeat(2,minmax(0,1fr))}
+#admin-view .sec-tile {border-radius:14px;padding:20px}
+#admin-view .sec-tile b {font-size:28px}
+#admin-view .sec-tile span,
+#admin-view .sec-row .sec-main span,
+#admin-view .sec-row .sec-side {font-size:22px}
+#admin-view .sec-row {border-color:rgba(255,255,255,.12);gap:16px;padding:20px 0;flex-wrap:wrap}
+#admin-view .sec-row .sec-main b {white-space:normal;font-size:24px}
+#admin-view .sec-btn,
+#admin-view .sec-label {min-height:60px;min-width:60px;border-radius:14px;font-size:24px}
+#admin-view .sec-btn.primary,
+#admin-view .sec-cams .sec-btn.on {background:#b8ff2e;color:#0c1a12;border-color:#b8ff2e}
+#admin-view .sec-btn.go {background:#b8ff2e;color:#0c1a12;border-color:#b8ff2e}
+#admin-view .sec-btn.off {background:rgba(255,255,255,.1);color:#eaf6f9;border-color:var(--border)}
+#admin-view .sec-cams {grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+#admin-view .sec-cams .sec-btn {min-height:76px;padding:12px;white-space:normal}
+#admin-view .sec-live-row {gap:12px}
+#admin-view .sec-btn.huge {font-size:26px;min-height:76px}
+#admin-view .sec-chk {width:60px;height:60px;accent-color:#b8ff2e}
+#admin-view .sec-s-breach .sec-dot {animation:none}
+#panel-security.active {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:28px;align-items:start}
+@media(max-width:1100px) {
+  #panel-security.active {grid-template-columns:1fr}
+  #admin-view main.wrap {padding:20px}
+  #admin-view .topbar {padding:20px}
+}
+
+/* Shared surfaces for Photos, Albums, Metadata, Settings and dialogs. */
+:root {
+  --bg:#0a181f;--surface:#142b35;--surface-2:#20363f;--surface-3:#2b414a;
+  --border:rgba(255,255,255,.18);--text:#e8f2f5;--muted:#9fb4bd;
+  --accent:#b8ff2e;--accent-ink:#0c1a12;--radius:20px;--tap:60px;
+}
+#admin-view .card,#admin-view .filterpanel {
+  background:rgba(255,255,255,.055);border-color:var(--border);border-radius:20px;
+  padding:28px 30px;
+}
+#admin-view button {min-width:60px;min-height:60px}
+#admin-view .photogrid {grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:16px}
+#admin-view .tile {border-radius:16px}
+#admin-view .peek {border-radius:14px;background:#142b35}
+#admin-view .peek:hover {background:#b8ff2e;color:#0c1a12}
+#admin-view .chip[aria-pressed=true] {color:#0c1a12}
+#panel-albums.active,#panel-settings.active,#panel-metadata.active {
+  display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:28px;align-items:start;
+}
+#panel-albums .card,#panel-settings .card,#panel-metadata .card {margin:0;min-width:0}
+#admin-view .card h2 {font-size:30px; margin-bottom:14px}
+#admin-view .card .sub,#admin-view .setting .label span {font-size:22px;line-height:1.45}
+#admin-view .btn,#admin-view input:not([type=checkbox]):not([type=radio]),
+#admin-view select,#admin-view .filter-toggle,#admin-view .afchip,#admin-view .afclear {
+  min-height:60px;min-width:60px;border-radius:14px;font-size:24px;
+}
+#admin-view input[type=checkbox]:not(.switch input),#admin-view input[type=radio] {width:60px;height:60px;accent-color:#b8ff2e}
+#admin-view .switch {min-width:90px;min-height:60px;align-items:center}
+#admin-view .switch .track {height:60px;width:90px;border-radius:30px}
+#admin-view .switch .track::after {width:46px;height:46px;top:6px;left:6px}
+#admin-view .switch input:checked + .track::after {transform:translateX(30px);background:#0c1a12}
+#admin-view .btn.primary,#admin-view .btn-stop {background:#b8ff2e;border-color:#b8ff2e;color:#0c1a12}
+#admin-view .btn-start {background:#b8ff2e;border-color:#b8ff2e;color:#0c1a12}
+#admin-view .nowplaying {background:#142b35;border-color:var(--border)}
+#admin-view .selbar {background:#142b35;border-color:var(--border);border-radius:16px}
+#admin-view .setting,#admin-view .albumrow {border-color:rgba(255,255,255,.12);padding-top:20px;padding-bottom:20px}
+#admin-view .diskbar > span {background:#b8ff2e}
+#admin-view .diskbar > span.high {background:var(--warn)}
+#admin-view .diskbar > span.full {background:var(--danger)}
+#admin-view .jsonbox,#admin-view .recordbox {background:#0b2029;border-color:var(--border);border-radius:14px}
+#admin-view .live-dot,.sec-s-breach .sec-dot {animation:none!important;box-shadow:none}
+.modal {background:#142b35;border-color:rgba(255,255,255,.18);border-radius:20px;color:#e8f2f5}
+.modal button,.modal input,.modal select,.lb-nav {min-width:60px;min-height:60px}
+.modal .btn.primary,#ss-overlay button.manage {background:#b8ff2e;color:#0c1a12;border-color:#b8ff2e}
+#ss-overlay button {min-height:76px;min-width:60px;border-radius:16px;background:#142b35;color:#e8f2f5}
+#ss-overlay button.exit {background:#54262d}
+#sec-badge {border-radius:16px;border-color:rgba(255,255,255,.18);background:#142b35}
+#sec-badge.armed .sec-dot {background:#b8ff2e}
+@media(max-width:700px) {
+  #admin-view .tabs {overflow-x:auto;gap:8px}
+  #admin-view .tabs button {flex:0 0 auto;padding:0 20px}
+  #admin-view .card,#admin-view .filterpanel {padding:20px}
+  #admin-view .setting {flex-wrap:wrap;gap:16px}
+  #admin-view .sec-strip {padding:20px}
+  #admin-view .photogrid {grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:12px}
+}
+@media(max-width:1100px) {
+  #panel-albums.active,#panel-settings.active,#panel-metadata.active {grid-template-columns:1fr}
+}
+/* Emergency retains its red heading, with no repeating flash or glow. */
+body.breach header {animation:none;box-shadow:none;background:#b8232c}
+body.breach #alarm {background:#0a181f}
+body.breach .well,body.breach .tile {border-radius:20px}
+body.breach #disarm {background:#b8ff2e;border-color:#b8ff2e;color:#0c1a12;box-shadow:none;border-radius:16px}

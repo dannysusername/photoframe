@@ -1,0 +1,11 @@
+/home/dannibar/photoframe/logs/*.log {
+    daily
+    rotate 7
+    maxsize 5M
+    compress
+    delaycompress
+    missingok
+    notifempty
+    copytruncate
+    su dannibar dannibar
+}

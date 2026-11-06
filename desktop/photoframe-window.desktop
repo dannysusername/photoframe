@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Version=1.0
+Name=Photo Frame (Window)
+GenericName=Photo frame manager
+Comment=Manage photos in a normal resizable window alongside other apps
+Exec=/home/dannibar/photoframe/scripts/launch-window.sh
+Icon=photoframe-window
+Terminal=false
+Categories=Graphics;Viewer;
+Keywords=photo;frame;manage;albums;upload;
+StartupNotify=true

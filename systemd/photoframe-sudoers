@@ -1,0 +1,8 @@
+# The server runs as dannibar and must be able to stop, start and inspect the
+# kiosk unit so that "Exit to Desktop" and "Restart the display" work from a
+# phone. These five exact commands, nothing else.
+dannibar ALL=(root) NOPASSWD: /usr/bin/systemctl start photoframe-kiosk.service
+dannibar ALL=(root) NOPASSWD: /usr/bin/systemctl stop photoframe-kiosk.service
+dannibar ALL=(root) NOPASSWD: /usr/bin/systemctl restart photoframe-kiosk.service
+dannibar ALL=(root) NOPASSWD: /usr/bin/systemctl is-active photoframe-kiosk.service
+dannibar ALL=(root) NOPASSWD: /usr/bin/systemctl is-enabled photoframe-kiosk.service

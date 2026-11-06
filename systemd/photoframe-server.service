@@ -1,0 +1,29 @@
+[Unit]
+Description=Photo Frame server (admin UI, slideshow API, image pipeline)
+Documentation=file:///home/dannibar/photoframe/README.md
+# network.target, deliberately NOT network-online.target: the frame must come
+# up and serve the LAN with no router, no DHCP lease and no internet at all.
+After=network.target
+StartLimitIntervalSec=0
+
+[Service]
+Type=simple
+User=dannibar
+Group=dannibar
+WorkingDirectory=/home/dannibar/photoframe/app
+ExecStart=/usr/bin/node /home/dannibar/photoframe/app/server.js
+Environment=NODE_ENV=production
+Environment=PHOTOFRAME_ROOT=/home/dannibar/photoframe
+Environment=PHOTOFRAME_PORT=80
+Environment=PHOTOFRAME_HOST=0.0.0.0
+# Port 80 without running as root.
+AmbientCapabilities=CAP_NET_BIND_SERVICE
+Restart=always
+RestartSec=2
+TimeoutStopSec=15
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=photoframe
+
+[Install]
+WantedBy=multi-user.target

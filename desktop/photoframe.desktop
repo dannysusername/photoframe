@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Version=1.0
+Name=Photo Frame
+GenericName=Digital photo frame
+Comment=Show the photo frame full screen on this monitor
+Exec=/home/dannibar/photoframe/scripts/launch-kiosk.sh
+Icon=photoframe
+Terminal=false
+Categories=Graphics;Viewer;
+Keywords=photo;frame;slideshow;pictures;
+StartupNotify=true

@@ -1,0 +1,27 @@
+# Dependencies
+node_modules/
+
+# Runtime data: the photo library, database, browser profiles, saved home address
+data/
+logs/
+backups/
+*.log
+*.db
+*.db-shm
+*.db-wal
+
+# Personal / device-specific documents kept out of the public repo
+AUDIT.md
+docs/germany/
+
+# Secrets, should any ever appear
+.env
+.env.*
+*.pem
+*.key
+
+# OS / editor
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/

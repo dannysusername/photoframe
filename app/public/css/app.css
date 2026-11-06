@@ -1,0 +1,1405 @@
+/* ==========================================================================
+   Photo Frame - admin UI + slideshow
+   Two audiences, one stylesheet: a phone held in the hand and a 1080p monitor
+   read from across a room. Everything is sized in rem off a 18px root so the
+   whole interface scales up on the big screen without a second layout.
+   ========================================================================== */
+
+:root {
+  --bg:        #0a0c10;
+  --surface:   #151920;
+  --surface-2: #1e232d;
+  --surface-3: #272d39;
+  --border:    #333b49;
+  --text:      #f3f6fa;
+  --muted:     #9dabbd;
+  --accent:    #3b82f6;
+  --accent-ink:#ffffff;
+  --go:        #24a35a;
+  --go-hi:     #2ebd6a;
+  --danger:    #e5484d;
+  --danger-hi: #f2585d;
+  --warn:      #e2a03f;
+  --radius:    14px;
+  --tap:       3rem;             /* minimum touch target */
+  --pad:       1rem;
+  font-size: 18px;
+}
+
+/* The frame monitor is 1080p and viewed from a distance: scale everything up
+   rather than shipping a second design. */
+@media (min-width: 1200px) { :root { font-size: 21px; } }
+@media (min-width: 1700px) { :root { font-size: 23px; } }
+
+* { box-sizing: border-box; }
+
+html, body {
+  margin: 0;
+  padding: 0;
+  /* Painted black from the first frame so neither view ever flashes white. */
+  background: var(--bg);
+  color: var(--text);
+  font-family: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  -webkit-text-size-adjust: 100%;
+  overscroll-behavior-y: none;
+}
+body { min-height: 100vh; min-height: 100dvh; }
+
+button, input, select, textarea { font: inherit; color: inherit; }
+button { cursor: pointer; }
+a { color: var(--accent); }
+
+.hidden { display: none !important; }
+.sr-only {
+  position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px;
+  overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0;
+}
+
+/* ==========================================================================
+   ADMIN
+   ========================================================================== */
+
+#admin-view {
+  display: flex;
+  flex-direction: column;
+  min-height: 100vh;
+  min-height: 100dvh;
+}
+
+.topbar {
+  position: sticky;
+  top: 0;
+  z-index: 30;
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.7rem var(--pad);
+  /* Opaque, and deliberately not a backdrop blur. This bar is sticky over a
+     scrolling grid of thumbnails, so such a filter makes the compositor read
+     back and re-blur the strip behind it on every scrolled frame. At 94% opaque
+     there was nothing to see through, so the blur was invisible and paid for
+     anyway. Measured on the Pi over the DevTools protocol: removing it (and
+     .selbar's, and the security badge's) took scrolling from ~20% of frames
+     dropped to ~1%, and p95 frame time from 64ms to 29ms. */
+  background: rgb(10, 12, 16);
+  border-bottom: 1px solid var(--border);
+}
+.topbar h1 {
+  font-size: 1.15rem;
+  font-weight: 700;
+  margin: 0;
+  letter-spacing: -0.01em;
+  white-space: nowrap;
+  /* On a 390px phone the title plus both pills is wider than the bar. The
+     title is the part that can afford to give way. */
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 0;
+}
+.topbar .spacer { flex: 1; min-width: 0; }
+.topbar .pill { flex: 0 0 auto; }
+@media (max-width: 460px) {
+  .topbar { gap: 0.45rem; padding-left: 0.75rem; padding-right: 0.75rem; }
+  .topbar h1 { font-size: 1rem; }
+  /* "Connected" is reassurance, not information: the dot alone carries it, and
+     the photo count is what someone actually looks at. */
+  .topbar #conn-text { display: none; }
+  .topbar #conn-pill { padding: 0.3rem 0.5rem; }
+}
+
+.pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.3rem 0.7rem;
+  border-radius: 999px;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  font-size: 0.78rem;
+  color: var(--muted);
+  white-space: nowrap;
+}
+.pill .dot {
+  width: 0.55rem; height: 0.55rem; border-radius: 50%;
+  background: var(--go); flex: none;
+}
+.pill.offline .dot { background: var(--danger); }
+.pill.offline { color: #ffc9cb; border-color: #6b2b2e; }
+
+main.wrap {
+  flex: 1;
+  width: 100%;
+  max-width: 74rem;
+  margin: 0 auto;
+  padding: var(--pad);
+  padding-bottom: 3rem;
+}
+
+/* ------------------------------------------------------------------ hero */
+
+.hero {
+  margin-bottom: 1.25rem;
+}
+
+.btn-start {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.9rem;
+  width: 100%;
+  min-height: 5.2rem;
+  padding: 1rem;
+  border: 0;
+  border-radius: var(--radius);
+  background: linear-gradient(180deg, var(--go-hi), var(--go));
+  color: #fff;
+  font-size: 1.7rem;
+  font-weight: 800;
+  letter-spacing: -0.01em;
+  box-shadow: 0 6px 0 #17703e, 0 10px 26px rgba(36, 163, 90, 0.32);
+  transition: transform 0.08s ease, box-shadow 0.08s ease, filter 0.15s ease;
+}
+.btn-start:active { transform: translateY(4px); box-shadow: 0 2px 0 #17703e; }
+.btn-start:disabled { filter: grayscale(0.7) brightness(0.6); box-shadow: none; cursor: not-allowed; }
+.btn-start .icon { font-size: 1.5rem; line-height: 1; }
+
+.nowplaying {
+  border: 1px solid #2b5c3f;
+  background: linear-gradient(180deg, #14301f, #10231a);
+  border-radius: var(--radius);
+  padding: 1rem;
+}
+.nowplaying .np-head {
+  display: flex; align-items: center; gap: 0.6rem;
+  font-size: 1.05rem; font-weight: 700; margin-bottom: 0.15rem;
+}
+.nowplaying .np-sub { color: var(--muted); font-size: 0.85rem; margin-bottom: 0.9rem; }
+.live-dot {
+  width: 0.7rem; height: 0.7rem; border-radius: 50%; background: var(--go-hi);
+  box-shadow: 0 0 0 0 rgba(46, 189, 106, 0.7);
+  animation: livepulse 2s infinite;
+}
+@keyframes livepulse {
+  0%   { box-shadow: 0 0 0 0 rgba(46, 189, 106, 0.6); }
+  70%  { box-shadow: 0 0 0 0.7rem rgba(46, 189, 106, 0); }
+  100% { box-shadow: 0 0 0 0 rgba(46, 189, 106, 0); }
+}
+
+.transport {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 0.6rem;
+  margin-bottom: 0.7rem;
+}
+.transport button {
+  min-height: 3.6rem;
+  border-radius: 12px;
+  border: 1px solid var(--border);
+  background: var(--surface-2);
+  color: var(--text);
+  font-size: 1.15rem;
+  font-weight: 700;
+  display: flex; align-items: center; justify-content: center; gap: 0.4rem;
+}
+.transport button:active { background: var(--surface-3); }
+
+.btn-stop {
+  width: 100%;
+  min-height: 4rem;
+  border-radius: 12px;
+  border: 0;
+  background: #2f6fed;
+  color: #fff;
+  font-size: 1.25rem;
+  font-weight: 800;
+}
+.btn-stop:active { background: #2a63d4; }
+
+/* ------------------------------------------------------------------ tabs */
+
+.tabs {
+  display: flex;
+  gap: 0.4rem;
+  margin-bottom: 1rem;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 0.3rem;
+}
+.tabs button {
+  flex: 1;
+  min-height: var(--tap);
+  border: 0;
+  border-radius: 9px;
+  background: transparent;
+  color: var(--muted);
+  font-size: 1rem;
+  font-weight: 700;
+}
+.tabs button[aria-selected="true"] {
+  background: var(--surface-3);
+  color: var(--text);
+  box-shadow: inset 0 0 0 1px var(--border);
+}
+
+/* Four tabs have to fit a 390px phone without the labels wrapping. */
+@media (max-width: 460px) {
+  .tabs { gap: 0.2rem; padding: 0.25rem; }
+  .tabs button { font-size: 0.85rem; padding: 0 0.2rem; }
+}
+
+.panel { display: none; }
+.panel.active { display: block; }
+
+/* ---------------------------- metadata round-trip ------------------------- */
+.jsonbox {
+  width: 100%;
+  min-height: 11rem;
+  max-height: 24rem;
+  resize: vertical;
+  margin: 0.6rem 0;
+  padding: 0.7rem 0.8rem;
+  border-radius: 11px;
+  border: 1px solid var(--border);
+  background: var(--surface-2);
+  color: var(--text);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 0.8rem;
+  line-height: 1.45;
+  white-space: pre;
+  overflow: auto;
+}
+.jsonbox:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.jsonbox[readonly] { color: var(--muted); }
+
+.metabar {
+  display: flex; flex-wrap: wrap; gap: 0.3rem 0.9rem;
+  align-items: baseline;
+}
+.metabar .count { color: var(--muted); font-size: 0.88rem; }
+.metabar .count b { color: var(--text); font-weight: 700; }
+
+/* The preview. Nothing here is applied yet, so it reads as a proposal. */
+.mpreview { margin-top: 0.9rem; }
+.mpreview .head {
+  display: flex; flex-wrap: wrap; gap: 0.4rem 0.8rem;
+  padding: 0.7rem 0.85rem;
+  border-radius: 11px;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  font-size: 0.9rem;
+}
+.mpreview .head b { font-size: 1.05rem; }
+.mpreview .head .ok { color: var(--go-hi); }
+.mpreview .head .warn { color: #ffc98a; }
+
+.mproblem {
+  margin-top: 0.6rem;
+  padding: 0.7rem 0.85rem;
+  border-radius: 11px;
+  border: 1px solid #6d2b2e;
+  background: #2a1416;
+  color: #ffc9cb;
+  font-size: 0.9rem;
+}
+.mproblem .vals {
+  margin-top: 0.35rem;
+  color: #ffdfe0;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 0.78rem;
+  line-height: 1.5;
+  word-break: break-word;
+}
+
+.mdiff {
+  margin-top: 0.7rem;
+  max-height: 22rem;
+  overflow: auto;
+  border: 1px solid var(--border);
+  border-radius: 11px;
+}
+.mdiff .r { padding: 0.5rem 0.75rem; border-bottom: 1px solid #232936; }
+.mdiff .r:last-child { border-bottom: 0; }
+.mdiff .nm { font-weight: 700; font-size: 0.9rem; }
+.mdiff .f {
+  display: flex; flex-wrap: wrap; gap: 0.35rem;
+  align-items: baseline;
+  margin-top: 0.2rem;
+  font-size: 0.82rem;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+.mdiff .f .k { color: var(--muted); min-width: 3.2rem; font-family: inherit; }
+.mdiff .f .from { color: #ff9ea1; text-decoration: line-through; }
+.mdiff .f .to { color: var(--go-hi); }
+.mdiff .f .arrow { color: var(--muted); }
+.mdiff .more { padding: 0.5rem 0.75rem; color: var(--muted); font-size: 0.85rem; }
+
+.mhist { display: flex; flex-direction: column; gap: 0.4rem; }
+.mhist .h {
+  display: flex; align-items: center; gap: 0.6rem; flex-wrap: wrap;
+  padding: 0.6rem 0.75rem;
+  border: 1px solid var(--border);
+  border-radius: 11px;
+  background: var(--surface-2);
+  font-size: 0.88rem;
+}
+.mhist .h .when { color: var(--muted); font-size: 0.82rem; }
+.mhist .h .grow { flex: 1; min-width: 0; }
+.mhist .h.undone { opacity: 0.55; }
+
+.card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 1rem;
+  margin-bottom: 1rem;
+}
+.card > h2 {
+  margin: 0 0 0.2rem;
+  font-size: 1.15rem;
+  font-weight: 700;
+}
+.card > .sub {
+  margin: 0 0 0.9rem;
+  color: var(--muted);
+  font-size: 0.85rem;
+}
+
+/* ---------------------------------------------------------------- buttons */
+
+.btn {
+  min-height: var(--tap);
+  padding: 0 1.1rem;
+  border-radius: 11px;
+  border: 1px solid var(--border);
+  background: var(--surface-2);
+  color: var(--text);
+  font-size: 1rem;
+  font-weight: 650;
+  display: inline-flex; align-items: center; justify-content: center; gap: 0.45rem;
+}
+.btn:active { background: var(--surface-3); }
+.btn:disabled { opacity: 0.45; cursor: not-allowed; }
+.btn.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+.btn.danger  { background: transparent; border-color: #6d2b2e; color: #ff9ea1; }
+.btn.danger:active { background: #3a1618; }
+.btn.solid-danger { background: var(--danger); border-color: var(--danger); color: #fff; }
+.btn.wide { width: 100%; }
+.btn.small { min-height: 2.4rem; padding: 0 0.75rem; font-size: 0.85rem; }
+
+.row { display: flex; gap: 0.6rem; flex-wrap: wrap; }
+.row.tight { gap: 0.4rem; }
+
+/* -------------------------------------------------------------- dropzone */
+
+.dropzone {
+  border: 2px dashed var(--border);
+  border-radius: var(--radius);
+  padding: 1.4rem 1rem;
+  text-align: center;
+  background: var(--surface);
+  transition: border-color 0.15s, background 0.15s;
+}
+.dropzone.drag { border-color: var(--accent); background: #12203a; }
+.dropzone .dz-title { font-size: 1.1rem; font-weight: 700; margin-bottom: 0.25rem; }
+.dropzone .dz-sub { color: var(--muted); font-size: 0.85rem; margin-bottom: 0.9rem; }
+
+.progress {
+  height: 0.65rem;
+  background: var(--surface-3);
+  border-radius: 999px;
+  overflow: hidden;
+  margin: 0.5rem 0;
+}
+.progress > span {
+  display: block; height: 100%; width: 0%;
+  background: linear-gradient(90deg, var(--accent), #60a5fa);
+  transition: width 0.25s ease;
+}
+
+.filelist {
+  max-height: 14rem;
+  overflow-y: auto;
+  margin-top: 0.6rem;
+  text-align: left;
+  font-size: 0.82rem;
+  border-top: 1px solid var(--border);
+}
+.filelist div {
+  display: flex; justify-content: space-between; gap: 0.6rem;
+  padding: 0.3rem 0.1rem; border-bottom: 1px solid #232936;
+}
+.filelist .name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.filelist .st { flex: none; color: var(--muted); }
+.filelist .st.added { color: var(--go-hi); }
+.filelist .st.rejected { color: #ff9ea1; }
+.filelist .st.skipped-video, .filelist .st.duplicate { color: var(--muted); }
+
+.summary {
+  margin-top: 0.7rem;
+  padding: 0.7rem 0.9rem;
+  border-radius: 11px;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  font-size: 0.95rem;
+}
+.summary.good { border-color: #2b5c3f; background: #12261b; }
+
+/* ------------------------------------------------------------------ chips */
+
+.chips { display: flex; gap: 0.45rem; flex-wrap: wrap; }
+.chip {
+  min-height: 2.6rem;
+  padding: 0 0.9rem;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--surface-2);
+  color: var(--muted);
+  font-size: 0.92rem;
+  font-weight: 650;
+  display: inline-flex; align-items: center; gap: 0.35rem;
+}
+.chip[aria-pressed="true"] {
+  background: var(--accent); border-color: var(--accent); color: #fff;
+}
+.chip .n { opacity: 0.75; font-weight: 500; }
+
+/* ------------------------------------------------------------------- grid */
+
+.gridbar {
+  display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap;
+  margin: 0.9rem 0 0.6rem;
+}
+.gridbar .count { color: var(--muted); font-size: 0.88rem; }
+
+.photogrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(6.2rem, 1fr));
+  gap: 0.4rem;
+}
+@media (min-width: 700px) {
+  .photogrid { grid-template-columns: repeat(auto-fill, minmax(7.5rem, 1fr)); }
+}
+
+/* The grid item is a cell, not the tile itself: opening a photo and selecting
+   one are separate buttons, and a button inside a button is not valid markup. */
+.cell {
+  position: relative;
+  aspect-ratio: 1 / 1;      /* reserved box: the grid never reflows as thumbs load */
+}
+.tile {
+  position: absolute;
+  inset: 0;
+  border-radius: 10px;
+  overflow: hidden;
+  background: var(--surface-2);
+  border: 0;
+  padding: 0;
+  display: block;
+}
+.tile img {
+  width: 100%; height: 100%;
+  object-fit: cover;
+  display: block;
+  background: var(--surface-2);
+}
+.tile .mark {
+  position: absolute; top: 0.3rem; left: 0.3rem;
+  width: 1.5rem; height: 1.5rem; border-radius: 50%;
+  border: 2px solid rgba(255,255,255,0.85);
+  background: rgba(0,0,0,0.35);
+  display: flex; align-items: center; justify-content: center;
+  font-size: 0.85rem; color: #fff; line-height: 1;
+}
+/* "This photo's date was corrected." Small, bottom-right, out of the way of the
+   selection tick in the opposite corner. */
+.tile .fixed {
+  position: absolute; right: 0.3rem; bottom: 0.3rem;
+  padding: 0.1rem 0.4rem;
+  border-radius: 999px;
+  background: rgba(10, 14, 22, 0.78);
+  border: 1px solid var(--accent);
+  color: #cfe0ff;
+  font-size: 0.62rem;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  line-height: 1.5;
+  pointer-events: none;
+}
+/* Open this photo. Top-right, away from the selection tick, and always visible
+   rather than hover-only: the frame's own screen is a monitor with no pointer,
+   and half the phones that use this have no hover either. */
+.peek {
+  position: absolute; top: 0.3rem; right: 0.3rem;
+  z-index: 2;
+  width: 1.7rem; height: 1.7rem;
+  border-radius: 8px;
+  border: 1px solid rgba(255, 255, 255, 0.35);
+  background: rgba(10, 14, 22, 0.62);
+  color: #fff;
+  font-size: 0.85rem; line-height: 1;
+  display: flex; align-items: center; justify-content: center;
+  padding: 0;
+  cursor: pointer;
+}
+.peek:hover, .peek:focus-visible {
+  background: var(--accent);
+  border-color: #fff;
+}
+
+.selhint { margin: 0.5rem 0 0; font-size: 0.8rem; }
+
+.tile[aria-pressed="true"] { outline: 3px solid var(--accent); outline-offset: -3px; }
+.tile[aria-pressed="true"] .mark { background: var(--accent); border-color: #fff; }
+.tile[aria-pressed="true"] img { filter: brightness(0.72); }
+
+/* A thumbnail that will not load. The tile already reserves a square, so the
+   placeholder swaps in without moving a single neighbouring tile. */
+.tile .broken { display: none; }
+.tile.is-broken img { display: none; }
+.tile.is-broken .broken {
+  position: absolute; inset: 0;
+  display: flex; flex-direction: column;
+  align-items: center; justify-content: center;
+  gap: 0.3rem; padding: 0.4rem;
+  background: var(--surface-2);
+  border: 1px dashed var(--border);
+  border-radius: 10px;
+  color: var(--muted);
+}
+.tile.is-broken .broken .ico { font-size: 1.4rem; line-height: 1; opacity: 0.7; }
+.tile.is-broken .broken .nm {
+  font-size: 0.62rem; line-height: 1.15;
+  max-width: 100%; overflow: hidden;
+  text-overflow: ellipsis; white-space: nowrap;
+}
+
+/* ------------------------------------------------------------ filter panel */
+
+/* Built for a phone first: one tap opens it, every control is a full-width row
+   with a 2.75rem hit target, and it only becomes a grid once there is width for
+   one. A desktop toolbar shrunk down is unusable with a thumb. */
+.filter-toggle {
+  display: inline-flex; align-items: center; gap: 0.5rem;
+  min-height: 2.75rem;
+  padding: 0.5rem 0.9rem;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--surface-2);
+  color: var(--text);
+  font: inherit; font-weight: 700;
+  cursor: pointer;
+}
+.filter-toggle .ico { opacity: 0.75; }
+.filter-toggle .caret { transition: transform .15s; opacity: 0.7; }
+.filter-toggle[aria-expanded="true"] .caret { transform: rotate(180deg); }
+.filter-toggle[aria-expanded="true"] { border-color: var(--accent); }
+.filter-toggle .badge {
+  min-width: 1.4rem; height: 1.4rem; padding: 0 0.35rem;
+  border-radius: 999px;
+  background: var(--accent); color: #fff;
+  font-size: 0.78rem; font-weight: 800;
+  display: inline-flex; align-items: center; justify-content: center;
+}
+
+.filterpanel {
+  margin: 0.6rem 0 0.2rem;
+  padding: 0.9rem;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--surface);
+}
+.filterpanel[hidden] { display: none; }
+
+.fgrid { display: grid; grid-template-columns: 1fr; gap: 0.7rem; }
+@media (min-width: 620px) {
+  .fgrid { grid-template-columns: repeat(3, 1fr); }
+  .fgroup.span2 { grid-column: span 2; }
+}
+
+.fgroup { display: flex; flex-direction: column; gap: 0.3rem; }
+.fgroup .flabel {
+  font-size: 0.82rem; font-weight: 700; color: var(--muted);
+  letter-spacing: 0.01em;
+}
+.fgroup select,
+.fgroup input {
+  width: 100%;
+  min-height: 2.75rem;              /* a real touch target, not a desktop row */
+  padding: 0.5rem 0.7rem;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: var(--surface-2);
+  color: var(--text);
+  font: inherit;
+  /* iOS zooms the whole page in on focus for anything under 16px. */
+  font-size: 1rem;
+}
+.fgroup select:focus-visible,
+.fgroup input:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.factions { margin-top: 0.8rem; }
+
+/* Active filters: what is actually narrowing the view, each one removable. */
+.activefilters {
+  display: flex; flex-wrap: wrap; gap: 0.45rem;
+  margin: 0.6rem 0 0.2rem;
+  align-items: center;
+}
+.activefilters.hidden { display: none; }
+.activefilters .lead { color: var(--muted); font-size: 0.85rem; }
+.afchip {
+  display: inline-flex; align-items: center; gap: 0.45rem;
+  min-height: 2.25rem;
+  padding: 0.3rem 0.5rem 0.3rem 0.75rem;
+  border-radius: 999px;
+  border: 1px solid var(--accent);
+  background: color-mix(in srgb, var(--accent) 18%, transparent);
+  color: var(--text);
+  font: inherit; font-size: 0.9rem; font-weight: 600;
+  cursor: pointer;
+}
+.afchip .x {
+  display: inline-flex; align-items: center; justify-content: center;
+  width: 1.4rem; height: 1.4rem; border-radius: 50%;
+  background: rgba(255,255,255,0.16);
+  font-size: 0.9rem; line-height: 1;
+}
+.afchip:hover .x { background: rgba(255,255,255,0.3); }
+.afclear {
+  min-height: 2.25rem; padding: 0.3rem 0.85rem;
+  border-radius: 999px; border: 1px solid var(--border);
+  background: transparent; color: var(--muted);
+  font: inherit; font-size: 0.9rem; font-weight: 700; cursor: pointer;
+}
+.afclear:hover { color: var(--text); border-color: var(--text); }
+
+.playsel {
+  padding: 0.6rem 0.8rem;
+  border-radius: 10px;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  margin-bottom: 0.7rem;
+  font-weight: 600;
+}
+
+/* "N new photos" - photos that arrived while the grid was open are announced
+   here rather than being spliced into a list the user is scrolling. */
+.gridnew {
+  display: block;
+  width: 100%;
+  margin: 0 0 0.6rem;
+  padding: 0.7rem 1rem;
+  min-height: 2.75rem;
+  border: 1px solid var(--accent);
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--accent) 16%, transparent);
+  color: var(--text);
+  font: inherit; font-weight: 700;
+  cursor: pointer;
+  text-align: center;
+}
+.gridnew:hover { background: color-mix(in srgb, var(--accent) 26%, transparent); }
+
+.empty {
+  text-align: center;
+  padding: 2.5rem 1rem;
+  color: var(--muted);
+}
+.empty .big { font-size: 1.2rem; color: var(--text); font-weight: 700; margin-bottom: 0.35rem; }
+
+.selbar {
+  position: sticky;
+  bottom: 0;
+  z-index: 20;
+  margin: 0.8rem -1rem -1rem;
+  padding: 0.7rem 1rem;
+  /* Opaque for the same reason as .topbar above: sticky over a scrolling grid,
+     97% opaque already, so the blur cost a per-frame readback to show nothing. */
+  background: rgb(21, 25, 32);
+  border-top: 1px solid var(--border);
+  display: flex; flex-direction: column; gap: 0.45rem;
+}
+.selrow { display: flex; gap: 0.45rem; align-items: center; flex-wrap: wrap; }
+/* Natural width, not a share of the row: a wider count ("Select all 1284")
+   must not be what pushes a button onto a second line. margin-right keeps the
+   buttons against the right edge on a screen with room to spare. */
+.selrow .n { font-weight: 800; font-size: 0.95rem; flex: 0 0 auto; margin-right: auto; }
+/* Seven controls on a 390px phone. Tightened so the bar stays two rows: it is
+   sticky, and every extra row covers the photos it is acting on. */
+.selbar .btn.small {
+  padding: 0.42rem 0.62rem;
+  font-size: 0.82rem;
+  min-height: 2.3rem;
+}
+
+/* --------------------------------------------------------------- settings */
+
+.setting {
+  display: flex;
+  align-items: center;
+  gap: 0.9rem;
+  padding: 0.85rem 0;
+  border-bottom: 1px solid #232936;
+}
+.setting:last-child { border-bottom: 0; }
+/* A group of settings that its master toggle has switched off. Dimmed and inert
+   rather than emptied, so the choices inside are still visible and come back
+   exactly as they were. */
+.disabled { opacity: 0.42; pointer-events: none; }
+.disabled .setting:last-child { border-bottom: 0; }
+.setting .label { flex: 1; min-width: 0; }
+.setting .label b { display: block; font-size: 1rem; font-weight: 650; }
+.setting .label span { display: block; color: var(--muted); font-size: 0.8rem; margin-top: 0.1rem; }
+.setting .control { flex: none; }
+
+select, input[type="text"], input[type="number"] {
+  min-height: var(--tap);
+  padding: 0 0.8rem;
+  border-radius: 11px;
+  border: 1px solid var(--border);
+  background: var(--surface-2);
+  color: var(--text);
+  font-size: 1rem;
+  min-width: 7.5rem;
+}
+input[type="range"] { width: 100%; height: var(--tap); accent-color: var(--accent); }
+
+.switch {
+  position: relative; display: inline-block; width: 3.6rem; height: 2.1rem; flex: none;
+}
+.switch input { opacity: 0; width: 0; height: 0; }
+.switch .track {
+  position: absolute; inset: 0; border-radius: 999px;
+  background: var(--surface-3); border: 1px solid var(--border);
+  transition: background 0.15s;
+}
+.switch .track::after {
+  content: ""; position: absolute; top: 0.2rem; left: 0.2rem;
+  width: 1.5rem; height: 1.5rem; border-radius: 50%;
+  background: #cdd6e2; transition: transform 0.15s;
+}
+.switch input:checked + .track { background: var(--accent); border-color: var(--accent); }
+.switch input:checked + .track::after { transform: translateX(1.5rem); background: #fff; }
+
+.slider-row { display: flex; align-items: center; gap: 0.8rem; }
+.slider-row output {
+  flex: none; min-width: 4.5rem; text-align: right;
+  font-variant-numeric: tabular-nums; font-weight: 700;
+}
+
+/* ------------------------------------------------------------------- disk */
+
+.diskbar {
+  height: 0.8rem; border-radius: 999px; background: var(--surface-3);
+  overflow: hidden; margin: 0.5rem 0 0.4rem;
+}
+.diskbar > span { display: block; height: 100%; background: linear-gradient(90deg, #3b82f6, #60a5fa); }
+.diskbar > span.high { background: linear-gradient(90deg, var(--warn), #f0b357); }
+.diskbar > span.full { background: linear-gradient(90deg, var(--danger), var(--danger-hi)); }
+
+/* ----------------------------------------------------------------- footer */
+
+.footerbar {
+  border-top: 1px solid var(--border);
+  padding: 1rem;
+  display: flex;
+  gap: 0.6rem;
+  flex-wrap: wrap;
+  justify-content: center;
+  background: var(--surface);
+}
+.footerbar .btn { flex: 1 1 14rem; }
+
+/* ------------------------------------------------------------------ modal */
+
+.modal-back {
+  position: fixed; inset: 0; z-index: 200;
+  background: rgba(0, 0, 0, 0.72);
+  display: flex; align-items: center; justify-content: center;
+  padding: 1rem;
+  overflow-y: auto;
+}
+.modal {
+  width: min(30rem, 100%);
+  /* An album chooser with twenty albums must not push its own Cancel button
+     off a 390x844 phone screen: cap the height and scroll the middle. */
+  max-height: calc(100dvh - 2rem);
+  max-height: calc(100vh - 2rem);
+  display: flex;
+  flex-direction: column;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 1.3rem;
+  box-shadow: 0 24px 70px rgba(0, 0, 0, 0.65);
+}
+.modal h3, .modal .modal-actions { flex: none; }
+.modal .modal-body { overflow-y: auto; min-height: 0; }
+.modal h3 { margin: 0 0 0.6rem; font-size: 1.25rem; }
+.modal p { margin: 0 0 1.1rem; color: #d3dae4; line-height: 1.5; font-size: 1rem; }
+.modal .modal-actions { display: flex; gap: 0.6rem; flex-direction: column-reverse; }
+@media (min-width: 30rem) {
+  .modal .modal-actions { flex-direction: row; justify-content: flex-end; }
+  .modal .modal-actions .btn { min-width: 8rem; }
+}
+.modal input[type="text"] { width: 100%; margin-bottom: 1rem; }
+
+/* ------------------------------------------------------------------ toast */
+
+#toasts {
+  position: fixed; left: 50%; bottom: 1.2rem; transform: translateX(-50%);
+  z-index: 300; display: flex; flex-direction: column; gap: 0.5rem;
+  width: min(28rem, calc(100vw - 2rem));
+}
+.toast {
+  padding: 0.8rem 1rem;
+  border-radius: 12px;
+  background: #262c38;
+  border: 1px solid var(--border);
+  box-shadow: 0 10px 30px rgba(0,0,0,0.5);
+  font-size: 0.95rem;
+  animation: toastin 0.18s ease;
+}
+.toast.err { background: #3a1618; border-color: #6d2b2e; color: #ffc9cb; }
+.toast.ok  { background: #12261b; border-color: #2b5c3f; }
+@keyframes toastin { from { opacity: 0; transform: translateY(0.6rem); } }
+
+/* album list */
+.albumrow {
+  display: flex; align-items: center; gap: 0.6rem;
+  padding: 0.7rem 0; border-bottom: 1px solid #232936;
+}
+.albumrow:last-child { border-bottom: 0; }
+.albumrow .nm { flex: 1; min-width: 0; font-weight: 650; font-size: 1.02rem;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.albumrow .ct { color: var(--muted); font-size: 0.85rem; flex: none; }
+
+/* ==========================================================================
+   SLIDESHOW
+   ========================================================================== */
+
+/* The metal bezel. Drawn as this element's own BACKGROUND, with the photo
+   layers inset by its width, rather than as a frame laid over the top: an
+   overlay the size of the screen would be one more full-screen blend on every
+   frame of a crossfade, and it would cover the edges of the photographs. Here
+   it is painted once, underneath, and the photos are never touched.
+   Three backgrounds, top to bottom: a hairline sheen along the top edge, the
+   dark 1px lip where metal meets picture, and the brushed silver itself. */
+#slideshow-view {
+  --bezel: 10px;
+  position: fixed;
+  inset: 0;
+  background:
+    linear-gradient(to bottom, rgba(255,255,255,0.55), rgba(255,255,255,0) 3px) top / 100% 3px no-repeat,
+    linear-gradient(#0b0c0e, #0b0c0e) center / calc(100% - 2 * var(--bezel) + 2px) calc(100% - 2 * var(--bezel) + 2px) no-repeat,
+    linear-gradient(135deg, #6c7279 0%, #d9dde2 16%, #8e949b 33%, #f1f3f5 50%, #8a9097 67%, #cdd2d7 84%, #6a7077 100%);
+  overflow: hidden;
+  /* No pointer over the picture, mouse attached or not. */
+  cursor: none;
+}
+#slideshow-view * { cursor: none; }
+
+.layer {
+  position: absolute;
+  inset: var(--bezel, 0);
+  opacity: 0;
+  /* Only opacity is animated, and will-change promotes each layer to its own
+     compositor layer, so a crossfade is a GPU blend and never a repaint. */
+  will-change: opacity;
+  transform: translateZ(0);
+  transition: opacity var(--fade, 1200ms) linear;
+}
+.layer.show { opacity: 1; }
+.layer img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;         /* letterbox by default */
+  display: block;
+  background: #000;
+}
+#slideshow-view.fill .layer img { object-fit: cover; }
+
+/* ------------------------------ the caption ------------------------------ */
+/* Bottom left, over the picture. Two things keep it readable on both a bright
+   sky and a dark interior without putting a hard box on the photograph: a scrim
+   that is strongest in the corner the text occupies and gone before the middle
+   of the frame, and a text shadow heavy enough to carry the letters on its own
+   wherever the scrim is already faint. */
+.layer .caption {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  max-width: 78%;
+  padding: 4rem 5rem 2.1rem 2.4rem;
+  color: #fff;
+  line-height: 1.22;
+  pointer-events: none;
+  background: linear-gradient(to top right,
+              rgba(0, 0, 0, 0.74) 0%, rgba(0, 0, 0, 0.34) 38%, rgba(0, 0, 0, 0) 72%);
+  text-shadow: 0 0.09rem 0.55rem rgba(0, 0, 0, 0.92), 0 0.02rem 0.12rem rgba(0, 0, 0, 0.95);
+  /* Its own fade, for the case the caption changes while the photo does not -
+     a settings change, or a correction arriving over the realtime channel. */
+  transition: opacity 260ms ease;
+}
+/* Nothing to say: genuinely absent, not an empty box. */
+.layer .caption.cap-off { display: none; }
+
+.layer .caption .cap-date {
+  font-size: 1.75rem;
+  font-weight: 700;
+  letter-spacing: 0.005em;
+}
+.layer .caption .cap-loc {
+  font-size: 1.3rem;
+  font-weight: 500;
+  margin-top: 0.16rem;
+  color: #eef2f7;
+}
+
+/* The quiet restatement, for photos that continue a day and place already
+   announced. Smaller and dimmer, so a run of them reads as one heading rather
+   than as the same words shouted over and over. */
+.layer .caption.dim {
+  padding: 3rem 4rem 1.8rem 2.4rem;
+  background: linear-gradient(to top right,
+              rgba(0, 0, 0, 0.48) 0%, rgba(0, 0, 0, 0.2) 34%, rgba(0, 0, 0, 0) 62%);
+  opacity: 0.66;
+}
+.layer .caption.dim .cap-date { font-size: 1.12rem; font-weight: 600; }
+.layer .caption.dim .cap-loc  { font-size: 0.95rem; margin-top: 0.08rem; }
+
+#ss-empty {
+  position: absolute; inset: 0;
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  text-align: center; padding: 2rem; gap: 0.8rem;
+  background: #000;
+}
+#ss-empty .t1 { font-size: 2.4rem; font-weight: 800; }
+#ss-empty .t2 { font-size: 1.35rem; color: #b8c3d2; max-width: 30rem; line-height: 1.5; }
+#ss-empty .url {
+  margin-top: 0.6rem; font-size: 2rem; font-weight: 800; color: #fff;
+  background: #1c2432; border: 2px solid #3b82f6; border-radius: 14px;
+  padding: 0.7rem 1.4rem; letter-spacing: 0.01em;
+}
+/* The second address, for a device whose browser cannot resolve the first.
+   Quieter, because it is the fallback and not the one to remember. */
+#ss-empty .url.alt {
+  font-size: 1.15rem; font-weight: 600; color: #9dabbd;
+  background: transparent; border: 0; padding: 0.35rem 0 0;
+}
+
+/* overlay control bar */
+#ss-overlay {
+  position: absolute;
+  left: 0; right: 0; bottom: 0;
+  padding: 1.2rem;
+  display: flex; gap: 0.7rem; justify-content: center; flex-wrap: wrap;
+  background: linear-gradient(180deg, rgba(0,0,0,0) 0%, rgba(0,0,0,0.82) 55%);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.28s ease;
+}
+#ss-overlay.show { opacity: 1; pointer-events: auto; }
+#ss-overlay button {
+  min-height: 3.8rem;
+  min-width: 3.8rem;
+  padding: 0 1.3rem;
+  border-radius: 13px;
+  border: 1px solid rgba(255,255,255,0.28);
+  background: rgba(26, 31, 40, 0.92);
+  color: #fff;
+  font-size: 1.15rem;
+  font-weight: 700;
+  cursor: pointer;
+  display: inline-flex; align-items: center; justify-content: center; gap: 0.45rem;
+}
+#ss-overlay button:active { background: rgba(56, 64, 78, 0.95); }
+#ss-overlay button.manage { background: var(--accent); border-color: var(--accent); }
+#ss-overlay button.exit { background: #4a2427; border-color: #7d3438; }
+
+#ss-counter {
+  position: absolute; top: 1rem; right: 1.2rem;
+  padding: 0.35rem 0.8rem; border-radius: 999px;
+  background: rgba(0,0,0,0.55); color: #e6ecf3; font-size: 0.9rem;
+  opacity: 0; transition: opacity 0.28s ease;
+  font-variant-numeric: tabular-nums;
+}
+#ss-counter.show { opacity: 1; }
+
+/* Connection lost banner - visible on the display so a stuck frame is obvious */
+#ss-offline {
+  position: absolute; top: 1rem; left: 1.2rem;
+  padding: 0.4rem 0.9rem; border-radius: 999px;
+  background: rgba(122, 30, 34, 0.9); color: #ffd9da; font-size: 0.9rem;
+  opacity: 0; transition: opacity 0.3s ease;
+}
+#ss-offline.show { opacity: 1; }
+
+@media (prefers-reduced-motion: reduce) {
+  .layer { transition-duration: 1ms; }
+}
+
+/* --------------------------------------------------- photo details & preview */
+
+/* A record or a picture needs the width; a confirmation does not. */
+.modal.wide { width: min(58rem, 100%); }
+
+.sheet-head {
+  display: flex; align-items: center; gap: 0.8rem;
+  margin-bottom: 0.8rem;
+  flex: none;
+}
+.sheet-head h3 { margin: 0; flex: 1; }
+
+/* Fills what the head and the footer leave, and scrolls inside itself: the
+   facts below a portrait photo are taller than a phone screen. */
+.lightbox { flex: 1 1 auto; overflow-y: auto; min-height: 0; }
+
+.lb-stage {
+  position: relative;
+  display: flex; align-items: center; justify-content: center;
+  background: #000;
+  border-radius: 10px;
+  overflow: hidden;
+  min-height: 12rem;
+}
+.lb-img {
+  display: block;
+  max-width: 100%;
+  /* Leaves room for the caption and the facts on a phone in portrait. */
+  max-height: min(60vh, 34rem);
+  object-fit: contain;
+}
+.lb-nav {
+  position: absolute; top: 50%; transform: translateY(-50%);
+  z-index: 2;
+  width: 2.6rem; height: 3.4rem;
+  border: 0; border-radius: 8px;
+  background: rgba(10, 14, 22, 0.55);
+  color: #fff; font-size: 2rem; line-height: 1;
+  cursor: pointer;
+}
+.lb-nav:hover, .lb-nav:focus-visible { background: rgba(59, 130, 246, 0.85); }
+.lb-nav.prev { left: 0.4rem; }
+.lb-nav.next { right: 0.4rem; }
+
+.lb-cap {
+  margin: 0.6rem 0 0.2rem;
+  font-weight: 600;
+  word-break: break-all;
+}
+
+.facts { margin-top: 0.6rem; }
+/* Label above value on a phone; two aligned columns where there is room. Half
+   the rows here are long (a lens name, a filename) and half are short, so a
+   single flex row wrapped for some and not others - which read as untidy
+   rather than as a table. */
+.fact {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 0.05rem;
+  padding: 0.36rem 0;
+  border-top: 1px solid var(--border);
+  font-size: 0.9rem;
+}
+@media (min-width: 30rem) {
+  .fact { grid-template-columns: 9rem 1fr; gap: 0.2rem 0.9rem; align-items: baseline; }
+}
+.fact .k { color: var(--muted); }
+.fact .v { color: var(--text); word-break: break-word; }
+.fact .note { color: var(--muted); font-size: 0.8rem; }
+
+/* "This camera's clock was wrong." Loud enough to notice, quiet enough that a
+   photo whose clock was right looks no different. */
+.notice {
+  display: flex; flex-direction: column; gap: 0.6rem;
+  align-items: flex-start;
+  padding: 0.7rem 0.8rem;
+  margin-bottom: 0.7rem;
+  border-radius: 10px;
+  border: 1px solid var(--warn);
+  background: rgba(226, 160, 63, 0.12);
+  font-size: 0.9rem;
+  line-height: 1.45;
+}
+
+/* The full record, read-only. Not .jsonbox: that class is the metadata tab's
+   editable textareas, and redefining it here silently restyled them. */
+.recordbox {
+  margin: 0;
+  padding: 0.8rem;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  color: #cfe0ff;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 0.75rem;
+  line-height: 1.45;
+  /* The record is wide and deep; it scrolls inside its own box rather than
+     stretching the page sideways. */
+  max-height: 60vh;
+  overflow: auto;
+  white-space: pre;
+  -webkit-overflow-scrolling: touch;
+}
+
+/* An album in the picker: its name, and how it stands to the photos in hand. */
+.pickers { display: flex; flex-direction: column; gap: 0.45rem; margin-bottom: 1rem; }
+.btn.pick {
+  display: flex; flex-direction: column; align-items: flex-start; gap: 0.1rem;
+  text-align: left;
+  padding: 0.6rem 0.8rem;
+  height: auto;
+}
+.btn.pick .nm { font-weight: 600; }
+.btn.pick .note { color: var(--muted); font-size: 0.78rem; font-weight: 400; }
+/* Every photo in hand is already in this album: still choosable, but it says so
+   rather than looking like the obvious next tap. */
+.btn.pick.spent { opacity: 0.62; }
+.btn.pick.new { border-style: dashed; }
+
+/* ------------------------------------------------- how to reach this frame */
+
+.addr { display: flex; flex-direction: column; gap: 0.6rem; margin-top: 0.4rem; }
+.addr-row { display: flex; flex-direction: column; gap: 0.15rem; }
+/* A button, not a <code>: on a phone the useful thing to do with an address is
+   copy it, and there is no address bar to drag-select from. */
+.addr-val {
+  align-self: flex-start;
+  max-width: 100%;
+  padding: 0.42rem 0.7rem;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: var(--surface-2);
+  color: var(--text);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 1.02rem;
+  font-weight: 700;
+  cursor: pointer;
+  word-break: break-all;
+  text-align: left;
+}
+.addr-val:hover, .addr-val:focus-visible { border-color: var(--accent); }
+.addr-val.alt { font-size: 0.9rem; font-weight: 600; color: var(--muted); }
+.addr-note { color: var(--muted); font-size: 0.8rem; line-height: 1.4; }
+
+/* ==========================================================================
+   WEATHER - the tab, and the card on the slideshow (js/weather.js)
+   ========================================================================== */
+
+.wx-ico { width: 2.4rem; height: 2.4rem; flex: none; display: block; }
+
+/* ----------------------------------------------------- the slideshow card */
+/* Top LEFT: the security badge owns top-right, the caption bottom-left and the
+   controls the bottom edge. Solid background, no blur - see js/weather.js. */
+#ss-weather {
+  position: absolute; top: 1.1rem; left: 1.1rem; z-index: 5;
+  display: none; flex-direction: column; gap: 0.3rem;
+  max-width: 26rem; padding: 0.55rem 0.95rem 0.6rem 0.7rem;
+  border-radius: 16px; background: rgba(0, 0, 0, 0.55);
+  border: 1px solid rgba(255, 255, 255, 0.10);
+  color: #eef2f7; line-height: 1.15;
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.6);
+}
+#ss-weather.on { display: flex; }
+/* The reconnect banner shares this corner, and only ever briefly. */
+#ss-offline.show ~ #ss-weather { top: 3.5rem; }
+#ss-weather .wx-c-now { display: flex; align-items: center; gap: 0.55rem; }
+#ss-weather .wx-ico { width: 2.6rem; height: 2.6rem; }
+#ss-weather .wx-c-temp { font-size: 2.1rem; font-weight: 800; font-variant-numeric: tabular-nums; }
+#ss-weather .wx-c-text { font-size: 0.95rem; font-weight: 600; display: flex; flex-direction: column; }
+#ss-weather .wx-c-text small { font-size: 0.78rem; font-weight: 500; opacity: 0.8; margin-top: 0.12rem; }
+#ss-weather .wx-c-line { font-size: 0.85rem; opacity: 0.9; }
+/* Rain within a few hours, or dangerous heat: brighter, so it is seen in passing. */
+#ss-weather.heads-up { background: rgba(14, 44, 78, 0.88); border-color: #5aa9ff; }
+#ss-weather.heads-up .wx-c-line { opacity: 1; font-weight: 700; color: #cfe6ff; }
+#ss-weather.alert { background: rgba(90, 64, 14, 0.92); border-color: #e2a03f; }
+#ss-weather.alert .wx-c-line { opacity: 1; font-weight: 800; color: #ffe2b0; }
+
+/* ----------------------------------------------------------------- the tab */
+.wx-alert {
+  background: #4a2a10; border: 1px solid var(--warn); border-radius: var(--radius);
+  padding: 0.8rem 1rem; margin-bottom: 1rem;
+}
+.wx-alert b { display: block; color: #ffd48a; font-size: 1.1rem; }
+.wx-alert span { display: block; margin-top: 0.2rem; }
+.wx-alert p { margin: 0.5rem 0 0; color: #f0dcc0; font-size: 0.9rem; }
+
+.wx-hero { display: flex; flex-wrap: wrap; gap: 1.2rem 2rem; align-items: center; }
+.wx-now { display: flex; align-items: center; gap: 1rem; flex: none; }
+.wx-now .wx-ico { width: 5.5rem; height: 5.5rem; }
+.wx-temp { font-size: 3.6rem; font-weight: 800; line-height: 1; font-variant-numeric: tabular-nums; }
+.wx-cond { font-size: 1.2rem; font-weight: 700; margin-top: 0.2rem; }
+.wx-hl { color: var(--muted); margin-top: 0.15rem; }
+.wx-facts {
+  flex: 1; min-width: min(16rem, 100%);
+  display: grid; grid-template-columns: repeat(auto-fill, minmax(min(9.5rem, 100%), 1fr)); gap: 0.5rem;
+}
+.wx-facts div {
+  background: var(--surface-2); border: 1px solid var(--border); border-radius: 10px;
+  padding: 0.45rem 0.7rem;
+}
+.wx-facts span { display: block; color: var(--muted); font-size: 0.75rem; }
+.wx-facts b { display: block; font-size: 0.98rem; margin-top: 0.1rem; }
+
+.wx-outlook {
+  margin: 0 0 1rem; padding: 0.7rem 1rem; border-radius: var(--radius);
+  background: var(--surface); border: 1px solid var(--border); font-weight: 700;
+}
+.wx-outlook.heads-up { background: #0e2c4e; border-color: #5aa9ff; color: #cfe6ff; }
+
+/* Scrolls sideways on a phone; on the 1080p frame all 24 hours fit. */
+.wx-hours { display: flex; gap: 0.25rem; overflow-x: auto; padding-bottom: 0.3rem; }
+.wx-h {
+  position: relative; flex: 1 0 2.9rem; overflow: hidden;
+  display: flex; flex-direction: column; align-items: center; gap: 0.2rem;
+  padding: 0.45rem 0.2rem 0.5rem; border-radius: 10px;
+  background: var(--surface-2); border: 1px solid var(--border);
+}
+.wx-h > * { position: relative; z-index: 1; }
+.wx-h .wx-ico { width: 1.9rem; height: 1.9rem; }
+.wx-h-t { font-size: 0.72rem; color: var(--muted); white-space: nowrap; }
+.wx-h b { font-size: 0.95rem; font-variant-numeric: tabular-nums; }
+.wx-h-r { font-size: 0.7rem; color: var(--muted); min-height: 0.9em; }
+.wx-h.wet .wx-h-r { color: #7fbcff; font-weight: 700; }
+/* The chance of rain as a tide rising from the bottom of the cell. */
+.wx-h i { position: absolute; z-index: 0; left: 0; right: 0; bottom: 0; background: rgba(90, 169, 255, 0.16); }
+
+.wx-days { display: flex; flex-direction: column; gap: 0.25rem; }
+.wx-d {
+  display: grid; align-items: center; gap: 0.7rem;
+  grid-template-columns: 3.4rem 2.2rem minmax(0, 1fr) 2.6rem 2.4rem minmax(5rem, 14rem) 2.4rem;
+  padding: 0.35rem 0.2rem; border-bottom: 1px solid var(--border);
+}
+.wx-d:last-child { border-bottom: 0; }
+.wx-d .wx-ico { width: 2rem; height: 2rem; }
+.wx-d-n { font-weight: 700; }
+.wx-d-t { color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.wx-d-r { font-size: 0.85rem; color: var(--muted); text-align: right; }
+.wx-d-r.wet { color: #7fbcff; font-weight: 700; }
+.wx-d-lo { color: var(--muted); text-align: right; font-variant-numeric: tabular-nums; }
+.wx-d-hi { font-weight: 700; font-variant-numeric: tabular-nums; }
+.wx-bar { position: relative; height: 0.45rem; border-radius: 999px; background: var(--surface-3); }
+.wx-bar i { position: absolute; top: 0; bottom: 0; border-radius: 999px; }
+@media (max-width: 560px) {
+  .wx-d { grid-template-columns: 2.7rem 1.8rem 2.3rem 2rem minmax(0, 1fr) 2.1rem; gap: 0.45rem; }
+  .wx-d .wx-ico { width: 1.7rem; height: 1.7rem; }
+  .wx-d-t { display: none; }
+}
+
+.wx-foot { color: var(--muted); font-size: 0.8rem; margin: 0.4rem 0 1rem; }
+
+/* ==========================================================================
+   TOP-LEFT STACK on the slideshow: weather card, then notices (js/home.js)
+   ========================================================================== */
+#ss-tl {
+  position: absolute; top: 1.1rem; left: 1.1rem; z-index: 5;
+  display: flex; flex-direction: column; align-items: flex-start; gap: 0.5rem;
+  max-width: 30rem;
+}
+/* The reconnect banner shares this corner, and only ever briefly. */
+#ss-offline.show ~ #ss-tl { top: 3.5rem; }
+#ss-tl #ss-weather { position: static; }
+#ss-notices { display: flex; flex-direction: column; align-items: flex-start; gap: 0.5rem; }
+#ss-notices:empty { display: none; }
+
+.ss-note {
+  display: flex; align-items: center; gap: 0.7rem;
+  padding: 0.6rem 1rem 0.6rem 0.75rem; border-radius: 16px;
+  color: #fff; line-height: 1.2; border: 2px solid transparent;
+}
+.ss-note svg { width: 2.1rem; height: 2.1rem; flex: none; }
+.ss-note b { display: block; font-size: 1.05rem; }
+.ss-note span { display: block; font-size: 0.85rem; opacity: 0.92; margin-top: 0.1rem; }
+/* A storm Miami is in the cone of, or under a watch/warning for: red, and it
+   pulses its border, because this is the one notice worth interrupting for. */
+.ss-note.storm.warning, .ss-note.storm.cone {
+  background: rgba(122, 20, 24, 0.94); border-color: #ff5a5f;
+  animation: hx-pulse 2s ease-in-out infinite;
+}
+.ss-note.storm.near { background: rgba(98, 62, 8, 0.94); border-color: #e2a03f; }
+@keyframes hx-pulse { 0%, 100% { border-color: #ff5a5f; } 50% { border-color: rgba(255, 90, 95, 0.25); } }
+@media (prefers-reduced-motion: reduce) { .ss-note.storm { animation: none; } }
+.ss-note.bins { background: rgba(22, 64, 44, 0.94); border-color: #2ebd6a; }
+.ss-note.bins.recycle { background: rgba(14, 50, 84, 0.94); border-color: #5aa9ff; }
+
+/* ==========================================================================
+   HURRICANES TAB
+   ========================================================================== */
+.hx-status {
+  border-radius: var(--radius); padding: 1rem 1.2rem; margin-bottom: 1rem;
+  border: 1px solid var(--border); background: var(--surface);
+}
+.hx-status b { display: block; font-size: 1.35rem; }
+.hx-status span { display: block; margin-top: 0.25rem; color: var(--muted); }
+.hx-status.clear { background: #12301f; border-color: #28935a; }
+.hx-status.clear span { color: #bfe8cf; }
+.hx-status.warning, .hx-status.cone { background: #4a1416; border-color: var(--danger); }
+.hx-status.warning span, .hx-status.cone span { color: #ffd6d7; }
+.hx-status.near { background: #4a3210; border-color: var(--warn); }
+.hx-status.near span { color: #ffe2b0; }
+
+.hx-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(22rem, 100%), 1fr)); gap: 0.8rem; }
+.hx-storm { background: var(--surface-2); border: 1px solid var(--border); border-radius: 12px; padding: 0.8rem 1rem; }
+.hx-storm.cone, .hx-storm.near { border-color: var(--danger); }
+.hx-name { display: flex; align-items: baseline; gap: 0.6rem; margin-bottom: 0.6rem; }
+.hx-name b { font-size: 1.3rem; }
+.hx-name span { color: var(--muted); }
+.hx-cat {
+  margin-left: auto; font-style: normal; font-weight: 800; min-width: 2rem; text-align: center;
+  padding: 0.15rem 0.5rem; border-radius: 8px; background: var(--danger); color: #fff;
+}
+.hx-rows { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.4rem 1rem; }
+.hx-rows > div { min-width: 0; overflow-wrap: anywhere; }
+.hx-rows span { display: block; color: var(--muted); font-size: 0.75rem; }
+.hx-rows b { display: block; font-size: 0.95rem; }
+.hx-foot { color: var(--muted); font-size: 0.78rem; margin: 0.6rem 0 0; }
+.hx-other { display: flex; flex-direction: column; gap: 0.3rem; }
+.hx-other div { display: flex; flex-wrap: wrap; gap: 0.1rem 0.7rem; align-items: baseline; }
+.hx-other span { color: var(--muted); font-size: 0.9rem; }
+
+/* ==========================================================================
+   GARBAGE TAB
+   ========================================================================== */
+.gb-form { display: flex; flex-wrap: wrap; gap: 0.6rem; margin-top: 0.8rem; }
+.gb-form input {
+  flex: 1 1 18rem; min-width: 0; min-height: var(--tap); padding: 0 0.9rem; border-radius: 10px;
+  border: 1px solid var(--border); background: var(--surface-2); color: var(--text); font: inherit;
+}
+.gb-err { color: #ff9ea1; margin: 0.6rem 0 0; }
+.gb-tip { margin-top: 0.8rem; }
+
+.gb-now {
+  display: flex; align-items: center; gap: 0.8rem; padding: 0.8rem 1.1rem; margin-bottom: 1rem;
+  border-radius: var(--radius); background: #12301f; border: 1px solid #2ebd6a; font-size: 1.15rem;
+}
+.gb-now.recycle { background: #0e2c4e; border-color: #5aa9ff; }
+.gb-now svg { width: 2rem; height: 2rem; flex: none; }
+
+.gb-tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(13rem, 100%), 1fr)); gap: 1rem; margin-bottom: 1rem; }
+.gb-tile { min-width: 0; border-radius: var(--radius); padding: 1rem 1.2rem; border: 1px solid var(--border); background: var(--surface); }
+.gb-tile span { display: block; color: var(--muted); }
+.gb-tile b { display: block; font-size: 2rem; margin-top: 0.2rem; }
+.gb-tile i { display: block; font-style: normal; color: var(--muted); margin-top: 0.1rem; }
+.gb-tile.garbage { border-left: 6px solid #2ebd6a; }
+.gb-tile.recycle { border-left: 6px solid #5aa9ff; }
+
+.gb-list { display: flex; flex-direction: column; }
+.gb-row { display: flex; flex-wrap: wrap; align-items: center; gap: 0.4rem 1rem; padding: 0.5rem 0; border-bottom: 1px solid var(--border); }
+.gb-row:last-child { border-bottom: 0; }
+.gb-d { font-weight: 700; min-width: 8rem; }
+.gb-rel { color: var(--muted); min-width: 6rem; }
+.gb-tags { display: flex; gap: 0.4rem; }
+.gb-tags i { font-style: normal; font-size: 0.8rem; font-weight: 700; padding: 0.15rem 0.6rem; border-radius: 999px; }
+.gb-tags i.garbage { background: #16402c; color: #9be3b8; }
+.gb-tags i.recycle { background: #0e2c4e; color: #9ccaff; }
+.gb-note { color: var(--warn); font-size: 0.85rem; }
+.wx-foot a { color: inherit; }
+
+/* Phones: the storm and pickup text wraps instead of pushing the page wide. */
+@media (max-width: 560px) {
+  .hx-status b { font-size: 1.15rem; }
+  .gb-tile b { font-size: 1.6rem; }
+  .gb-d { min-width: 0; }
+  .wx-temp { font-size: 3rem; }
+}
