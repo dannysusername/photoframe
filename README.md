@@ -13,6 +13,36 @@ garbage/recycling reminders.
 **Stack:** Node.js 20 · Fastify · SQLite (better-sqlite3) · sharp · vanilla JS
 SPA (no framework, no build step) · Chromium in kiosk mode · systemd
 
+![The slideshow on the frame's monitor, with the weather card and a date/place caption](docs/screenshots/slideshow.jpg)
+<sub>What the monitor shows: the slideshow with the weather card (top left) and
+a caption built from the photo's corrected date and offline-geocoded place
+(bottom left).</sub>
+
+<table>
+  <tr>
+    <td width="72%"><img src="docs/screenshots/admin-albums.png" alt="Admin panel: albums and what plays"></td>
+    <td width="28%"><img src="docs/screenshots/mobile.png" alt="Admin panel on a phone"></td>
+  </tr>
+  <tr>
+    <td><sub>Admin panel: remote control of the running slideshow, albums, and choosing what plays.</sub></td>
+    <td><sub>The same page on a phone.</sub></td>
+  </tr>
+</table>
+
+<details>
+<summary><b>More screenshots</b></summary>
+
+| | |
+|---|---|
+| ![Photos tab: upload and filter](docs/screenshots/admin-photos.png) | ![Metadata tab: JSON export and import](docs/screenshots/admin-metadata.png) |
+| **Photos:** upload, then filter by album, date, place and filename | **Metadata:** JSON export, then import with a preview and undo |
+| ![Weather tab](docs/screenshots/admin-weather.png) | ![Hurricanes tab](docs/screenshots/admin-hurricanes.png) |
+| **Weather:** current conditions, air quality, sunrise and sunset | **Hurricanes:** NHC storms checked against the home location |
+| ![Settings tab](docs/screenshots/admin-settings.png) | |
+| **Settings:** slideshow timing and caption behaviour | |
+
+</details>
+
 ---
 
 ## Features
