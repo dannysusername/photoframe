@@ -13,6 +13,7 @@ const perf = require('../lib/perf');
 const weather = require('../lib/weather');
 const hurricanes = require('../lib/hurricanes');
 const garbage = require('../lib/garbage');
+const auth = require('../lib/auth');
 const os = require('os');
 
 const VERSION = require('../package.json').version;
@@ -123,7 +124,67 @@ function sendImage(reply, absPath, sha) {
   return reply.send(fs.createReadStream(absPath));
 }
 
+const GUEST_ALBUM = 'Guest uploads';
+const GUEST_DAILY_FILES = 20;
+const GUEST_MAX_BYTES = 15 * 1024 * 1024;
+const guestUploads = new Map();   // ip -> { day, count }
+
+function guestAlbumId() {
+  const found = library.listAlbums().find((a) => a.name === GUEST_ALBUM);
+  return found ? found.id : library.createAlbum(GUEST_ALBUM).id;
+}
+
+function guestQuotaLeft(ip) {
+  const day = new Date().toISOString().slice(0, 10);
+  const q = guestUploads.get(ip);
+  if (!q || q.day !== day) return GUEST_DAILY_FILES;
+  return Math.max(0, GUEST_DAILY_FILES - q.count);
+}
+
+function useGuestQuota(ip) {
+  const day = new Date().toISOString().slice(0, 10);
+  const q = guestUploads.get(ip);
+  if (!q || q.day !== day) guestUploads.set(ip, { day, count: 1 });
+  else q.count += 1;
+}
+
 module.exports = async function routes(app) {
+  // Every write below needs the admin PIN unless auth.guestAllowed() lists it.
+  app.addHook('onRequest', auth.guard);
+
+  // ------------------------------------------------------------------- admin
+  app.get('/api/admin/status', async (req) => ({
+    pinSet: auth.hasPin(),
+    admin: auth.isLoopback(req) || auth.isAdmin(req),
+  }));
+
+  // First run only: whoever sets the PIN first owns the frame. After that,
+  // changing it needs the old PIN (or a request from the Pi itself).
+  app.post('/api/admin/setup', async (req, reply) => {
+    const pin = req.body && String(req.body.pin || '');
+    if (auth.hasPin() && !(auth.isLoopback(req) || auth.isAdmin(req))) {
+      return reply.code(409).send({ error: 'A PIN is already set.', code: 'pin_exists' });
+    }
+    try { auth.setPin(pin); } catch (e) { return reply.code(e.statusCode || 500).send({ error: e.message }); }
+    reply.header('Set-Cookie', auth.cookieHeader(auth.newSession(), auth.SESSION_MS));
+    return { ok: true };
+  });
+
+  app.post('/api/admin/login', async (req, reply) => {
+    if (!auth.allowTry(req.ip)) {
+      return reply.code(429).send({ error: 'Too many tries. Wait 15 minutes and try again.' });
+    }
+    const pin = req.body && String(req.body.pin || '');
+    if (!auth.checkPin(pin)) return reply.code(401).send({ error: 'That PIN is not right.', code: 'bad_pin' });
+    reply.header('Set-Cookie', auth.cookieHeader(auth.newSession(), auth.SESSION_MS));
+    return { ok: true };
+  });
+
+  app.post('/api/admin/logout', async (req, reply) => {
+    reply.header('Set-Cookie', auth.cookieHeader('', 0));
+    return { ok: true };
+  });
+
   // ------------------------------------------------------------------ health
   app.get('/api/health', async () => ({
     ok: true,
@@ -376,6 +437,16 @@ module.exports = async function routes(app) {
     }
     const batch = pipeline.newBatch();
     let sawFile = false;
+    // Guests (anyone without the PIN, off the Pi) can add photos, but only into
+    // the Guest uploads album, only so many a day, and only modest sizes.
+    const guest = !(auth.isLoopback(req) || auth.isAdmin(req));
+    if (guest) {
+      if (guestQuotaLeft(req.ip) <= 0) {
+        return reply.code(429).send({ error: 'Guests can add ' + GUEST_DAILY_FILES + ' photos a day. Try again tomorrow.' });
+      }
+      batch.albumId = guestAlbumId();
+    }
+    let guestSkipped = 0;
 
     // The browser sends "mtime<n>" immediately before "file<n>", carrying the
     // File.lastModified the OS recorded. Multipart preserves order, so the
@@ -392,14 +463,17 @@ module.exports = async function routes(app) {
           // applied afterwards by the browser: the phone can be locked, or walk
           // out of wi-fi range, the moment the last byte is sent, and the
           // photos still land in the album the user chose.
-          if (part.fieldname === 'album') {
+          if (part.fieldname === 'album' && !guest) {
             const id = parseInt(part.value, 10);
             if (Number.isInteger(id) && id > 0) batch.albumId = id;
           }
           continue;
         }
         sawFile = true;
+        if (guest && guestQuotaLeft(req.ip) <= 0) { guestSkipped++; part.file.resume(); continue; }
+        if (guest) useGuestQuota(req.ip);
         const staged = await pipeline.stageStream(part.file, part.filename || 'upload');
+        if (guest && staged.bytes > GUEST_MAX_BYTES) staged.overLimit = true;
         staged.fileMtime = mtimes.get(part.fieldname) || null;
         // @fastify/multipart marks the stream truncated when it hit the limit.
         if (part.file.truncated) staged.overLimit = true;
@@ -418,7 +492,7 @@ module.exports = async function routes(app) {
     pipeline.endReceive();
     pipeline.closeBatch(batch);
     if (!sawFile) return reply.code(400).send({ error: 'No files were included in the upload.' });
-    return { ok: true, batchId: batch.id, batch: pipeline.publicBatch(batch) };
+    return { ok: true, batchId: batch.id, batch: pipeline.publicBatch(batch), guest, guestSkipped };
   });
 
   app.get('/api/upload/:batchId', async (req, reply) => {
@@ -673,4 +747,5 @@ module.exports = async function routes(app) {
 };
 
 module.exports.broadcast = broadcast;
+module.exports._resetGuestQuota = () => guestUploads.clear();
 module.exports.clients = clients;

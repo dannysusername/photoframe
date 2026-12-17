@@ -98,6 +98,21 @@ api.weather.gov, NHC, the US Census geocoder, and Miami-Dade GIS.
 
 ---
 
+## Admin PIN and guests
+
+Anyone on the wi-fi can browse photos, run the slideshow, use the remote
+buttons (next, previous, pause) and add photos. Guest photos go into the
+**Guest uploads** album, up to 20 a day per phone, 15 MB each.
+
+Deleting photos, changing settings, managing albums and the kiosk controls
+need the admin PIN. The first time someone tries one of those, the frame asks
+them to set a PIN (4 to 8 digits); after that it asks for the PIN, and a right
+answer unlocks that browser for 12 hours. The Pi's own screen never asks.
+
+Forgot the PIN? On the Pi, run
+`sqlite3 data/photoframe.db "DELETE FROM settings WHERE key='admin_pin_hash'"`
+and set a new one.
+
 ## Architecture
 
 ```
