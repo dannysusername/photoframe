@@ -7,7 +7,30 @@
 
   // ------------------------------------------------------------------ fetch
 
+  // Admin actions (deleting, settings, albums) need the frame's admin PIN.
+  // When the server says so, ask for it once, unlock this browser, and retry.
+  function unlock(code) {
+    var setup = code === 'needs_pin_setup';
+    var pin = w.prompt(setup
+      ? 'Set an admin PIN for this frame (4 to 8 digits). You will need it to delete photos or change settings.'
+      : 'Enter the frame\'s admin PIN');
+    if (pin === null) return Promise.reject(new Error('Admin PIN needed for that.'));
+    if (setup) {
+      var again = w.prompt('Type the same PIN again');
+      if (again !== pin) return Promise.reject(new Error('The two PINs did not match.'));
+    }
+    return request('POST', setup ? '/api/admin/setup' : '/api/admin/login', { pin: pin }, { noUnlock: true });
+  }
+
   function request(method, url, body, opts) {
+    var o = opts || {};
+    return rawRequest(method, url, body, o).catch(function (err) {
+      if (o.noUnlock || err.status !== 401 || (err.code !== 'needs_admin' && err.code !== 'needs_pin_setup')) throw err;
+      return unlock(err.code).then(function () { return rawRequest(method, url, body, o); });
+    });
+  }
+
+  function rawRequest(method, url, body, opts) {
     var o = opts || {};
     var init = { method: method, headers: {} };
     if (body !== undefined && body !== null) {
@@ -15,6 +38,7 @@
       init.body = JSON.stringify(body);
     }
     if (o.signal) init.signal = o.signal;
+    init.credentials = 'same-origin';
     return fetch(url, init).then(function (res) {
       var ct = res.headers.get('content-type') || '';
       var parse = ct.indexOf('application/json') >= 0 ? res.json() : res.text();
